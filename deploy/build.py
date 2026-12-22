@@ -21,7 +21,7 @@ assert ' style="' not in html and '<style' not in html
 
 for name, text in {'index.html': html, 'style.css': css[1], 'app.js': js[1]}.items():
     (out / name).write_text(text, encoding='utf8', newline='\n')
-for name in ('vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'face_landmarker.task', 'selfie_multiclass_256x256.tflite'):
+for name in ('vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'face_landmarker.task', 'selfie_multiclass_256x256.tflite', 'pose_landmarker_lite.task'):
     shutil.copy(src / name, out / name)
 # Ready-made compressed copies: smaller than nginx's own, and sent whole with a known length.
 for name in ('app.js', 'style.css', 'vision_wasm_internal.js', 'vision_wasm_internal.wasm'):
