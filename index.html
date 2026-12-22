@@ -30,7 +30,16 @@ main{display:grid;gap:18px;padding-bottom:18px}
 label{display:grid;grid-template-columns:1fr auto;font-weight:500}
 label output{color:var(--soft);font-variant-numeric:tabular-nums}
 label>input,label>select{grid-column:1/-1}
-input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--red)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;touch-action:pan-y;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(var(--red),var(--red)) 0/var(--p,50%) 100% no-repeat,var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:var(--red);border:3px solid var(--bg);box-shadow:0 1px 4px #0006}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--red)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--red);border:3px solid var(--bg);box-shadow:0 1px 4px #0006}
+.tip{grid-column:1/-1;margin:0;font-size:14px;line-height:1.3;font-weight:400;color:var(--soft)}
+#bub{position:fixed;z-index:20;transform:translate(-50%,-100%);padding:2px 11px;border-radius:13px;background:var(--ink);color:var(--bg);font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
+#bub[hidden]{display:none}
+#acts{display:flex;gap:16px}#lang{min-height:44px;padding:0 14px;font-weight:500}
 select{height:46px;border:1.5px solid var(--line);border-radius:4px;background:var(--bg);padding:0 10px;font-size:16px}
 .tick{grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px}
 .tick input{grid-column:auto;width:22px;height:22px;margin:0;accent-color:var(--red)}
@@ -51,19 +60,37 @@ select{height:46px;border:1.5px solid var(--line);border-radius:4px;background:v
 #looks :focus-visible{outline-color:#fff}
 footer{padding-block:18px 28px;color:var(--soft)}
 footer p{margin:0;max-width:72ch}
-@media(max-width:999px){body{display:flex;flex-direction:column}header,footer{width:100%}main{display:contents}#stage,#note,#side{margin-inline:max(16px,3vw)}#stage{margin-bottom:16px}#strip{order:1}#note{order:2;margin-block:14px}#portrait{order:3;margin:0}#side{order:4;margin-top:18px}footer{order:5}}
-@media(max-width:480px){h1{flex-basis:100%}header .btn{flex:1}}
-@media(min-width:1000px){#looks button{flex:1 0 116px;max-width:150px}main{grid-template-columns:minmax(0,1fr) 280px;column-gap:36px}#side{grid-template-columns:1fr;grid-row:1/3;grid-column:2}}
+/* Phones and tablets: the photo stays on screen, the controls sit in three tabs, and the main buttons are in thumb reach */
+@media(max-width:999px){
+body{display:flex;flex-direction:column;padding-bottom:calc(128px + env(safe-area-inset-bottom))}
+header,footer{width:100%}header{padding-block:8px}h1{font-size:23px}main{display:contents}
+#stage{position:sticky;top:0;z-index:5;background:var(--bg);padding:6px max(16px,3vw) 8px;box-shadow:0 7px 8px -8px #0007}
+#view{max-height:clamp(150px,38vh,440px)}
+#note{order:1;margin:8px max(16px,3vw) 10px;font-size:15px;min-height:0}
+#strip{order:2}#side{order:2;margin:4px max(16px,3vw) 0;grid-template-columns:1fr}#portrait{order:2;margin:0;padding-top:4px}footer{order:5}
+body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#portrait,footer),body[data-tab=faces] :is(#strip,#side,footer){display:none}
+#cmp{display:none}
+#acts{position:fixed;inset:auto 0 0;z-index:10;gap:10px;padding:8px max(16px,3vw) calc(8px + env(safe-area-inset-bottom));background:var(--bg)}
+#acts .btn{flex:1;min-height:50px}
+#tabs{position:fixed;inset:auto 0 calc(66px + env(safe-area-inset-bottom));z-index:10;display:flex;background:var(--bg);border-top:1px solid var(--line)}
+#tabs button{flex:1;min-height:54px;border:0;border-top:3px solid transparent;background:none;font-weight:600;font-size:17px;color:var(--soft);cursor:pointer}
+#tabs [aria-pressed=true]{color:var(--ink);border-top-color:var(--red)}
+}
+@media(min-width:1000px){#tabs,.only-m{display:none}#looks button{flex:1 0 116px;max-width:150px}main{grid-template-columns:minmax(0,1fr) 280px;column-gap:36px}#side{grid-template-columns:1fr;grid-row:1/3;grid-column:2}}
 #portrait{max-width:1320px;margin:auto;padding:16px max(16px,3vw) 0;width:100%}
 #pt{display:grid;gap:14px 28px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:start;padding-top:8px}
 #pt[hidden]{display:none}
 #who{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px}#who:empty,#who[hidden]{display:none}
 #who button{flex:none;padding:0;border:3px solid var(--line);border-radius:4px;background:none;cursor:pointer;line-height:0}#who .off canvas{opacity:.35;filter:grayscale(1)}
 #who button[aria-pressed=true]{border-color:var(--red)}
-#pt .pal{grid-column:1/-1;min-width:0}#pal{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 8px;scroll-snap-type:x proximity;scrollbar-width:thin}
-#pal button{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 14px 4px 6px;border:1.5px solid #c9c9c4;border-radius:24px;background:#fff;color:inherit;font:inherit;font-size:15px;line-height:1.15;cursor:pointer;scroll-snap-align:start;text-align:left}
-#pal i{width:34px;height:34px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px #0002}#pal b{display:block;font-weight:600;font-size:16px}
-#pal [aria-pressed=true]{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
+#pt .pal{grid-column:1/-1;min-width:0;font-weight:500}#pt .pal .tip{display:block}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 8px;scroll-snap-type:x proximity;scrollbar-width:thin}
+.chips button{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 16px 4px 6px;border:1.5px solid var(--line);border-radius:24px;background:light-dark(#fff,#2f2f2f);color:inherit;font:inherit;font-size:16px;font-weight:500;line-height:1.15;cursor:pointer;scroll-snap-align:start;white-space:nowrap}
+.chips button[hidden]{display:none}
+.chips i{width:34px;height:34px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px #0003}
+.chips [aria-pressed=true]{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
+#mg{display:inline-flex;margin:6px 0 2px;border:1.5px solid var(--line);border-radius:23px;overflow:hidden}
+#mg button{min-height:44px;padding:0 22px;border:0;background:none;font-weight:600;cursor:pointer}#mg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #pt h2{font-size:21px;line-height:1.2;font-weight:600;margin:0;align-self:center}#pt .btn{align-self:center}
 #who canvas{width:60px;height:60px;border-radius:1px}
 #pnote{margin:0;color:var(--soft)}
@@ -72,21 +99,22 @@ footer p{margin:0;max-width:72ch}
 <body>
 <header>
   <h1>One click film</h1>
-  <button class="btn" id="open">Choose photo</button>
-  <button class="btn go" id="save">Save photo</button>
+  <button class="btn" id="lang"></button>
+  <div id="acts"><button class="btn" id="open">Choose photo</button><button class="btn go" id="save">Save photo</button></div>
   <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif" hidden aria-label="Photo file">
 </header>
 <main>
   <div id="stage"><canvas id="view" role="img" aria-label="Your photo with the film look applied"></canvas></div>
   <p id="note" role="status">Loading the sample…</p>
   <div id="side">
-    <label>Strength<output id="o-str"></output><input type="range" id="str" min="0" max="100"></label>
-    <label>Grain<output id="o-grain"></output><input type="range" id="grain" min="0" max="200"></label>
-    <label>Warmth<output id="o-warm"></output><input type="range" id="warm" min="-50" max="50"></label>
-    <label>Brightness<output id="o-bri"></output><input type="range" id="bri" min="-50" max="50"></label>
-    <label>Flash<output id="o-flash"></output><input type="range" id="flash" min="0" max="100"></label>
-    <label>Frame<select id="frame"><option value="auto">Match the look</option><option value="none">No frame</option><option value="white">White border</option><option value="instant">Instant print</option><option value="square">Instant print, square</option></select></label>
-    <label class="tick"><input type="checkbox" id="bal">Fix light and colour first</label>
+    <p class="tip only-m">Double-tap a slider to reset it. Press and hold the photo to see the original.</p>
+    <label>Strength<output id="o-str"></output><small class="tip">How much of the film look is mixed in. 0 keeps your photo's own colours.</small><input type="range" id="str" min="0" max="100"></label>
+    <label>Grain<output id="o-grain"></output><small class="tip">Film grain texture. 100 is the normal amount for the look.</small><input type="range" id="grain" min="0" max="200"></label>
+    <label>Warmth<output id="o-warm"></output><small class="tip">Left is cooler and bluer, right is warmer and more golden.</small><input type="range" id="warm" min="-50" max="50"></label>
+    <label>Brightness<output id="o-bri"></output><small class="tip">Makes the whole photo darker or lighter.</small><input type="range" id="bri" min="-50" max="50"></label>
+    <label>Flash<output id="o-flash"></output><small class="tip">Direct flash: a bright subject and a darker background.</small><input type="range" id="flash" min="0" max="100"></label>
+    <label>Frame<small class="tip">Adds a border to the saved photo.</small><select id="frame"><option value="auto">Match the look</option><option value="none">No frame</option><option value="white">White border</option><option value="instant">Instant print</option><option value="square">Instant print, square</option></select></label>
+    <label class="tick"><input type="checkbox" id="bal">Fix light and colour first<small class="tip">Balances exposure and colour cast before the look is applied.</small></label>
     <div class="pair"><button class="btn" id="cmp">Hold for original</button><button class="btn" id="reset">Reset</button></div>
   </div>
 </main>
@@ -99,20 +127,92 @@ footer p{margin:0;max-width:72ch}
     <h2 id="who-now"></h2>
     <label class="tick"><input type="checkbox" id="fon">Touch up this face</label>
     <button class="btn" id="all">Use on all faces</button>
-    <label>Makeup<select id="mk"></select></label>
-    <div class="pal"><span id="pal-l">Makeup colours</span><div id="pal" role="group" aria-labelledby="pal-l"></div></div>
-    <label>Makeup strength<output id="o-mks"></output><input type="range" id="mks" min="0" max="150"></label>
-    <label>Contour<output id="o-sculpt"></output><input type="range" id="sculpt" min="0" max="100"></label>
-    <label>Smooth skin<output id="o-smooth"></output><input type="range" id="smooth" min="0" max="100"></label>
-    <label>Brighten face<output id="o-face"></output><input type="range" id="face" min="0" max="100"></label>
-    <label>Brighten eyes<output id="o-eyes"></output><input type="range" id="eyes" min="0" max="100"></label>
+    <div class="pal"><span id="mk-l">Makeup</span><br><div id="mg" role="group" aria-label="Makeup for"></div><div id="mk" class="chips" role="group" aria-labelledby="mk-l"></div></div>
+    <div class="pal"><span id="pal-l">Makeup colours</span><small class="tip">Swaps the lip, blush and eyeshadow colours. The style keeps its shape and strength.</small><div id="pal" class="chips" role="group" aria-labelledby="pal-l"></div></div>
+    <label>Makeup strength<output id="o-mks"></output><small class="tip">How visible the makeup is. 100 is the style as designed.</small><input type="range" id="mks" min="0" max="150"></label>
+    <label>Contour<output id="o-sculpt"></output><small class="tip">Shading under the cheekbones and along the jaw. It does not change the face shape.</small><input type="range" id="sculpt" min="0" max="100"></label>
+    <label>Smooth skin<output id="o-smooth"></output><small class="tip">Softens blemishes and skin texture while keeping edges sharp.</small><input type="range" id="smooth" min="0" max="100"></label>
+    <label>Brighten face<output id="o-face"></output><small class="tip">Adds light to this face only.</small><input type="range" id="face" min="0" max="100"></label>
+    <label>Brighten eyes<output id="o-eyes"></output><small class="tip">Brightens the eyes.</small><input type="range" id="eyes" min="0" max="100"></label>
   </div>
 </section>
+<nav id="tabs" aria-label="Controls"><button data-tab="looks">Looks</button><button data-tab="adjust">Adjust</button><button data-tab="faces">Faces</button></nav>
+<div id="bub" hidden aria-hidden="true"></div>
 <footer><p>Your photo is processed on this device and never uploaded. Saved copies leave out the camera and location data stored in the original. The camera brand names say which maker's style a look imitates; the looks are our own versions, not official profiles, and this site is not connected to those companies.</p></footer>
 
 <script>
 {
 const $ = id => document.getElementById(id);
+/* ---------- Mandarin. English text is the key; anything missing here stays in English. ---------- */
+const ZH = {
+  'One click film':'一键胶片', 'Choose photo':'选择照片', 'Save photo':'保存照片', 'Saving…':'正在保存…', 'Photo file':'照片文件',
+  'Your photo with the film look applied':'套用胶片滤镜后的照片', 'Film looks':'胶片滤镜', 'Show looks from':'按品牌筛选', 'Faces':'人像', 'Controls':'功能',
+  'Looks':'滤镜', 'Adjust':'调整', 'Makeup for':'妆容对象', 'Women':'女士', 'Men':'男士',
+  'Strength':'滤镜强度', 'Grain':'颗粒', 'Warmth':'色温', 'Brightness':'亮度', 'Flash':'闪光灯', 'Frame':'相框',
+  'Match the look':'跟随滤镜', 'No frame':'无相框', 'White border':'白边', 'Instant print':'拍立得', 'Instant print, square':'拍立得（方形）',
+  'Fix light and colour first':'先自动校正曝光和色彩', 'Hold for original':'按住看原图', 'Reset':'重置',
+  'Touch up faces':'人像美化', 'Finds each face, then adds makeup and gentle retouching.':'自动找到每张脸，再加上妆容和轻度修饰。',
+  'Touch up this face':'美化这张脸', 'Use on all faces':'应用到所有人脸', 'Makeup':'妆容', 'Makeup colours':'妆容色系', 'Makeup strength':'妆容浓度',
+  'Contour':'修容', 'Smooth skin':'磨皮', 'Brighten face':'脸部提亮', 'Brighten eyes':'亮眼', 'This face':'这张脸', 'Face {a} of {b}':'第 {a} 张脸（共 {b} 张）', 'Edit face {n}':'编辑第 {n} 张脸',
+  // what each control does
+  "How much of the film look is mixed in. 0 keeps your photo's own colours.":'滤镜效果的多少。0 保留照片原本的颜色。',
+  'Film grain texture. 100 is the normal amount for the look.':'胶片颗粒感。100 是该滤镜的标准颗粒。',
+  'Left is cooler and bluer, right is warmer and more golden.':'往左偏冷偏蓝，往右偏暖偏金。',
+  'Makes the whole photo darker or lighter.':'整张照片变暗或变亮。',
+  'Direct flash: a bright subject and a darker background.':'直闪效果：主体更亮，背景更暗。',
+  'Adds a border to the saved photo.':'给保存的照片加上边框。',
+  'Balances exposure and colour cast before the look is applied.':'套用滤镜前先平衡曝光和偏色。',
+  'Double-tap a slider to reset it. Press and hold the photo to see the original.':'双击滑块可恢复默认值。按住照片可查看原图。',
+  'How visible the makeup is. 100 is the style as designed.':'妆容的明显程度。100 是妆容的标准浓度。',
+  'Shading under the cheekbones and along the jaw. It does not change the face shape.':'在颧骨下方和下颌线加阴影，不会改变脸型。',
+  'Softens blemishes and skin texture while keeping edges sharp.':'柔化瑕疵和肤质，同时保持轮廓清晰。',
+  'Adds light to this face only.':'只提亮这一张脸。', 'Brightens the eyes.':'让眼睛更明亮。',
+  'Swaps the lip, blush and eyeshadow colours. The style keeps its shape and strength.':'更换口红、腮红和眼影的颜色，妆容的画法和浓度不变。',
+  "Your photo is processed on this device and never uploaded. Saved copies leave out the camera and location data stored in the original. The camera brand names say which maker's style a look imitates; the looks are our own versions, not official profiles, and this site is not connected to those companies.":
+    '照片只在你的设备上处理，不会上传。保存的照片不包含原图里的相机和位置信息。相机品牌名称只表示滤镜模仿的是哪家的风格；这些滤镜是我们自己调的版本，并非官方配置，本站与这些公司没有关联。',
+  // looks
+  'All':'全部', 'Film':'胶片', 'For this photo':'为这张照片挑选', 'No filter':'无滤镜', 'Auto':'自动', 'Original':'原图',
+  'Classic warm':'经典暖调', 'Natural':'自然', 'Monochrom high contrast':'高反差黑白', 'Soft negative':'柔和负片', 'Velvia vivid':'Velvia 鲜艳', 'Astia soft':'Astia 柔和',
+  'Eterna cinema':'Eterna 电影', 'Acros mono':'Acros 黑白', 'FL film-like':'FL 胶片感', 'IN matte':'IN 哑光', 'SH soft bright':'SH 柔亮', 'VV vivid':'VV 鲜艳',
+  'Natural colour':'自然色彩', 'Rich medium format':'浓郁中画幅', 'Golden roll':'金色胶卷', 'Tungsten night':'钨丝灯夜景', 'Silver mono':'银盐黑白',
+  'Warm colour and deep contrast':'色彩温暖，反差深沉', 'Quiet, muted and documentary':'安静、低饱和的纪实感', 'Airy colour negative with cool greens':'通透的彩色负片，绿色偏冷',
+  'Rich, punchy slide film':'浓郁鲜明的反转片', 'Everyday consumer film, sunny and nostalgic':'日常家用胶卷，阳光又怀旧', 'Instant-camera style, milky blacks and soft edges':'拍立得风格，暗部发灰，边缘柔和',
+  'Cinema film after dark, cool with red glow':'夜晚的电影胶片，冷调带红色光晕', 'Press-camera black and white, bold grain':'新闻摄影式黑白，颗粒粗犷',
+  'Snapshot film: hard contrast, muted colour, cyan greens':'快照胶卷：高反差、低饱和、绿色偏青', 'Amber highlights and rich, saturated shadows':'高光偏琥珀色，暗部浓郁饱和',
+  'Gentle contrast and kind skin tones':'反差柔和，肤色讨喜', 'Flat, low-colour motion picture look':'平淡、低饱和的电影感', 'Smooth black and white with fine grain':'细腻的黑白，颗粒细致',
+  'Restrained colour, deep blacks and strong reds':'色彩克制，黑色深沉，红色浓烈', 'Hard, inky black and white':'硬朗、墨色般的黑白', 'Soft contrast, muted colour and cool shadows':'反差柔和，色彩淡雅，暗部偏冷',
+  'Low contrast and low colour with a matte finish':'低反差、低饱和的哑光质感', 'Bright, airy and gentle':'明亮、通透、柔和', 'Clean, bright and strongly saturated':'干净明亮，色彩浓烈',
+  'Cinema colour with soft highlights and natural skin':'电影色彩，高光柔和，肤色自然', 'Neutral, true-to-life colour and smooth tones':'中性、真实的色彩，过渡平滑', 'Deep contrast, full colour and a soft glow':'反差深沉，色彩饱满，带柔光',
+  'No film look, colour fix or grain. Face touch-ups, Warmth, Brightness and Flash still work':'不加滤镜、不校色、不加颗粒。人像美化、色温、亮度和闪光灯仍然可用',
+  'Auto chose {a} because {b}. {c}.':'自动选择了「{a}」，因为{b}。{c}。', '{a}. {c}.':'{a}。{c}。',
+  'it is a dark scene':'画面较暗', 'its colours are quiet':'画面色彩比较淡', 'there is a lot of green':'画面里有很多绿色', 'the light is warm':'光线偏暖',
+  'the light is cool and it could use some sun':'光线偏冷，需要一点阳光感', 'it is an evenly lit colour photo':'这是一张光线均匀的彩色照片',
+  // makeup
+  'No makeup':'不化妆', 'Korean dewy':'韩系水光', 'Japanese flushed':'日系微醺', 'Chinese rosy':'中式玫瑰', 'Taiwanese milk tea':'台系奶茶', 'Retro Hong Kong':'复古港风',
+  'Barely there':'伪素颜', 'Office polished':'通勤精致', 'Douyin glam':'抖音妆', 'Sun-kissed':'日晒妆', 'Night out':'夜晚出街', 'Party berry':'派对莓果',
+  'Clean groomed':'干净清爽', 'Sharp and defined':'轮廓分明', 'Korean soft':'韩系柔和',
+  'Style colours':'妆容原色', 'Earth tones':'大地色', 'Milk tea':'奶茶色', 'Rose bean':'豆沙色', 'Peach':'蜜桃色', 'Cool pink':'樱花粉', 'Burnt orange':'脏橘色', 'Tomato red':'烂番茄色', 'Plum':'梅子色',
+  // messages
+  'Loading the sample…':'正在载入示例…', 'This is a sample picture. Choose, drop or paste your own photo to grade it.':'这是一张示例图片。选择、拖入或粘贴你自己的照片来调色。',
+  'Opening your photo…':'正在打开照片…', 'That file is over 80 MB. Choose a smaller photo.':'这个文件超过 80 MB，请选一张小一点的照片。',
+  'That file is not a photo, so it was not opened. Use a JPEG, PNG, WebP, AVIF, GIF or BMP.':'这个文件不是照片，所以没有打开。请使用 JPEG、PNG、WebP、AVIF、GIF 或 BMP。',
+  'That photo is over 200 megapixels, which is too large to open here.':'这张照片超过 2 亿像素，太大了，无法在这里打开。',
+  'This browser cannot open HEIC photos. Export it as JPEG, or open this page in Safari.':'这个浏览器打不开 HEIC 照片。请导出为 JPEG，或用 Safari 打开本页。',
+  'That file could not be opened as a photo. Try a JPEG, PNG or WebP.':'这个文件无法作为照片打开。请试试 JPEG、PNG 或 WebP。',
+  'Saving is not available in this view. Open the page on claude.ai while signed in.':'当前视图无法保存。请登录后在 claude.ai 上打开本页。',
+  'Sent {name} to your downloads, {w} × {h} pixels.':'已将 {name} 保存到下载，{w} × {h} 像素。', 'Save cancelled.':'已取消保存。',
+  'This app cannot save files. Open the page in a browser instead.':'这个应用无法保存文件，请改用浏览器打开本页。', 'The photo was not saved. Press Save photo to try again.':'照片没有保存成功。请再按一次「保存照片」。',
+  'This page needs WebGL 2, which this browser has turned off. Try a current version of Chrome, Edge, Firefox or Safari.':'本页需要 WebGL 2，但这个浏览器已将其关闭。请使用新版 Chrome、Edge、Firefox 或 Safari。',
+  'Loading face detection, {n} of 13.2 MB. Only needed once.':'正在载入人脸识别，{n} / 13.2 MB。只需载入一次。', 'Looking for faces…':'正在寻找人脸…', 'Loading face detection…':'正在载入人脸识别…',
+  'Face detection could not load. Untick and tick the box to try again.':'人脸识别载入失败。取消勾选再重新勾选即可重试。',
+  'No faces found in this photo.':'这张照片里没有找到人脸。', 'Found 1 face. Makeup is meant for adults.':'找到 1 张脸。妆容功能仅适用于成年人。',
+  'Found {n} faces. Tap one to edit it; the dials change only that face. Makeup is meant for adults.':'找到 {n} 张脸。点选其中一张来编辑，滑块只会改变那张脸。妆容功能仅适用于成年人。',
+  'This face is turned too far or too covered to place makeup, so it is left untouched.':'这张脸侧得太多或被遮住太多，无法上妆，所以保持原样。',
+  '{n} of them are turned too far or too covered to place makeup, so they are left untouched.':'其中 {n} 张侧得太多或被遮住太多，无法上妆，所以保持原样。'
+};
+let lang = 'en'; try { lang = localStorage.getItem('one-click-film-lang') || ((navigator.language || '').startsWith('zh') ? 'zh' : 'en') } catch {}
+const T = s => lang === 'zh' && ZH[s] || s, tf = (s, v) => T(s).replace(/\{(\w+)\}/g, (_, k) => v[k]);
+
 
 /* ---------- The looks. Edit these numbers to tune or add one. ----------
    ev    brightness, 1 if left out   con   contrast (S-curve)
@@ -193,7 +293,7 @@ const LOOKS = [
 // Brand names say which camera maker's style a look imitates. These are our own versions, not official profiles.
 LOOKS.push({id:'original', name:'Original', by:'No film look, colour fix or grain. Face touch-ups, Warmth, Brightness and Flash still work', plain:1,
    con:0, sat:1, lift:[0,0,0], top:[1,1,1], sh:[0,0,0], hi:[0,0,0], R:[0,0,0], G:[0,0,0], B:[0,0,0], hal:[0,0,0], vig:0, gr:0, gs:1});
-const BRANDS = ['Fujifilm', 'Leica', 'Sony', 'Hasselblad', 'Film'], full = l => !l.brand || l.brand === 'Film' ? l.name : `${l.brand} ${l.name}`;
+const BRANDS = ['Fujifilm', 'Leica', 'Sony', 'Hasselblad', 'Film'], full = l => !l.brand || l.brand === 'Film' ? T(l.name) : `${T(l.brand)} ${T(l.name)}`;
 LOOKS.sort((a, b) => BRANDS.indexOf(a.brand)-BRANDS.indexOf(b.brand));
 /* ---------- Makeup. Colours are 0-1 RGB; la, ba, sa are how strongly lips, blush and lids are applied.
    grad  0 = even lips, 1 = tint fading out from the centre      at    where blush sits: cheek, under (the eyes), lift
@@ -220,14 +320,14 @@ const MAKEUP = [
 // Colour families that swap a style's lip, blush and eyeshadow colours; the style keeps its placement and strength.
 const PALETTES = [
   {id:'own',     name:'Style colours'},
-  {id:'earth',   name:'Earth tones', zh:'大地色',   lip:[.66,.30,.22], blush:[1,.80,.68],  lid:[.80,.64,.52]},
-  {id:'milktea', name:'Milk tea',    zh:'奶茶色',   lip:[.76,.42,.34], blush:[1,.84,.74],  lid:[.88,.76,.66]},
-  {id:'bean',    name:'Rose bean',   zh:'豆沙色',   lip:[.72,.33,.36], blush:[1,.79,.78],  lid:[.86,.72,.72]},
-  {id:'peach',   name:'Peach',       zh:'蜜桃色',   lip:[.92,.42,.34], blush:[1,.78,.68],  lid:[.95,.78,.68]},
-  {id:'sakura',  name:'Cool pink',   zh:'樱花粉',   lip:[.90,.38,.50], blush:[1,.76,.84],  lid:[.94,.78,.84]},
-  {id:'orange',  name:'Burnt orange',zh:'脏橘色',   lip:[.80,.30,.14], blush:[1,.76,.62],  lid:[.86,.64,.48]},
-  {id:'tomato',  name:'Tomato red',  zh:'烂番茄色', lip:[.74,.16,.10], blush:[1,.76,.68],  lid:[.84,.64,.54]},
-  {id:'plum',    name:'Plum',        zh:'梅子色',   lip:[.52,.10,.24], blush:[.98,.72,.78], lid:[.74,.56,.64]}
+  {id:'earth',   name:'Earth tones', lip:[.66,.30,.22], blush:[1,.80,.68],  lid:[.80,.64,.52]},
+  {id:'milktea', name:'Milk tea', lip:[.76,.42,.34], blush:[1,.84,.74],  lid:[.88,.76,.66]},
+  {id:'bean',    name:'Rose bean', lip:[.72,.33,.36], blush:[1,.79,.78],  lid:[.86,.72,.72]},
+  {id:'peach',   name:'Peach', lip:[.92,.42,.34], blush:[1,.78,.68],  lid:[.95,.78,.68]},
+  {id:'sakura',  name:'Cool pink', lip:[.90,.38,.50], blush:[1,.76,.84],  lid:[.94,.78,.84]},
+  {id:'orange',  name:'Burnt orange', lip:[.80,.30,.14], blush:[1,.76,.62],  lid:[.86,.64,.48]},
+  {id:'tomato',  name:'Tomato red', lip:[.74,.16,.10], blush:[1,.76,.68],  lid:[.84,.64,.54]},
+  {id:'plum',    name:'Plum', lip:[.52,.10,.24], blush:[.98,.72,.78], lid:[.74,.56,.64]}
 ];
 const FACE = ['mk','pal','mks','sculpt','smooth','face','eyes'];                      // settings each face has for itself
 const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
@@ -546,7 +646,7 @@ async function pull(url) {
       const res = await fetch(url, {signal: stop.signal, cache: go > 1 ? 'reload' : 'default'}); if (!res.ok) throw Error(url + ' ' + res.status);
       const rd = res.body.getReader(), parts = []; got[url] = 0;
       for (let c; !(c = await rd.read()).done;) { alive(); parts.push(c.value); got[url] += c.value.length;
-        if (S.touch) $('pnote').textContent = `Loading face detection, ${(Object.values(got).reduce((a, b) => a+b)/1e6).toFixed(1)} of 13.2 MB. Only needed once.`; }
+        if (S.touch) $('pnote').textContent = tf('Loading face detection, {n} of 13.2 MB. Only needed once.', {n: (Object.values(got).reduce((a, b) => a+b)/1e6).toFixed(1)}); }
       return new Uint8Array(await new Blob(parts).arrayBuffer());
     } catch (e) { if (go === 6) throw e; await new Promise(r => setTimeout(r, 300)); }
     finally { clearTimeout(timer); }
@@ -571,11 +671,11 @@ function detect(x, y, w, h) {
   }).filter(f => !f.cut);
 }
 async function findFaces() {
-  const no = photoNo; $('pnote').textContent = finder ? 'Looking for faces…' : 'Loading face detection…';
+  const no = photoNo; $('pnote').textContent = T(finder ? 'Looking for faces…' : 'Loading face detection…');
   try {
     finder ||= await (loading ||= getFinder().finally(() => loading = null));
     if (no !== photoNo || !S.touch) return;
-    $('pnote').textContent = 'Looking for faces…'; await new Promise(r => setTimeout(r, 30));
+    $('pnote').textContent = T('Looking for faces…'); await new Promise(r => setTimeout(r, 30));
     if (no !== photoNo) return;
     const W = src.width, H = src.height, list = detect(0, 0, W, H);
     // The detector misses faces that are small in the frame, so look again through overlapping tiles.
@@ -586,15 +686,20 @@ async function findFaces() {
     }
     faces = list.sort((a, b) => b.w-a.w).slice(0, 10).sort((a, b) => a.cx-b.cx); faces.done = true;
     showFaces();
-  } catch (e) { console.error(e); if (no === photoNo) $('pnote').textContent = 'Face detection could not load. Untick and tick the box to try again.'; }
+  } catch (e) { console.error(e); if (no === photoNo) $('pnote').textContent = T('Face detection could not load. Untick and tick the box to try again.'); }
+}
+function faceNote() {
+  const n = faces.length, bad = faces.filter(f => f.ev && f.ev.bad).length;
+  let t = !n ? T('No faces found in this photo.') : n === 1 ? T('Found 1 face. Makeup is meant for adults.') : tf('Found {n} faces. Tap one to edit it; the dials change only that face. Makeup is meant for adults.', {n});
+  if (bad) t += ' ' + (n === 1 ? T('This face is turned too far or too covered to place makeup, so it is left untouched.') : tf('{n} of them are turned too far or too covered to place makeup, so they are left untouched.', {n: bad}));
+  return t;
 }
 function showFaces() {
   cur = 0;
   let bad = 0; for (const f of faces) if (!f.ev) { f.ev = evidence(f); if (f.ev.bad) { f.on = false; bad++; } }
-  $('who').innerHTML = faces.map((f, i) => `<button aria-label="Edit face ${i+1}" data-i="${i}"><canvas width="120" height="120"></canvas></button>`).join('');
+  $('who').innerHTML = faces.map((f, i) => `<button aria-label="${tf('Edit face {n}', {n: i+1})}" data-i="${i}"><canvas width="120" height="120"></canvas></button>`).join('');
   $('who').querySelectorAll('canvas').forEach((c, i) => { const f = faces[i], r = f.w*.8; c.getContext('2d').drawImage(src, f.cx-r, f.cy-r, 2*r, 2*r, 0, 0, 120, 120); });
-  $('pnote').textContent = !faces.length ? 'No faces found in this photo.' : faces.length === 1 ? 'Found 1 face. Makeup is meant for adults.' : `Found ${faces.length} faces. Tap one to edit it; the dials change only that face. Makeup is meant for adults.`;
-  if (bad) $('pnote').textContent += bad === faces.length && bad === 1 ? ' This face is turned too far or too covered to place makeup, so it is left untouched.' : ` ${bad} of them ${bad === 1 ? 'is' : 'are'} turned too far or too covered to place makeup, so ${bad === 1 ? 'it is' : 'they are'} left untouched.`;
+  $('pnote').textContent = faceNote();
   paintMasks(); sync();
 }
 // Checks the photo itself at the places the face model points to. On a face that is turned away the model still
@@ -618,7 +723,7 @@ function evidence(f) {
   const around = [164,18,200,92,322], near = med(around.map(i => lum(P(i)))), line = Math.min(...[13,14,82,312,87,317,78,308].map(i => lum(P(i))));
   const lips = med(LIPS.map((i, k) => red(mix(P(i), P(MOUTH[k]), .5)))), mouth = Math.max(step(.05, .12, (near-line)/Math.max(near, .05)), step(.012, .03, lips-med(around.map(i => red(P(i))))));
   const tone = ref[0] >= ref[1] && ref[0] > ref[2]*1.05;                                // skin of any shade is redder than it is blue
-  return {cheek, eye, mouth, bad: !tone || (Math.max(...eye) < .3 && mouth < .3)};
+  return {cheek, eye, mouth, skin: (ref[0]-ref[1])/rs, bad: !tone || (Math.max(...eye) < .3 && mouth < .3)};
 }
 // Lip colour stays inside the lips. At each point around the mouth the detected outline is pulled inwards
 // until the photo is clearly redder than the skin beside it; the result is smoothed and used as a hard limit.
@@ -632,7 +737,11 @@ function lipPatch(f, grad) {
   const red = i => (d[i]-d[i+1])/(d[i]+d[i+1]+d[i+2]+1), median = l => l.sort((a, b) => a-b)[l.length>>1];
   const sample = l => median(l.map(([x, y]) => red((clamp(Math.round(y), 0, H-1)*W+clamp(Math.round(x), 0, W-1))*4)));
   const mid = to([xs.reduce((a, b) => a+b)/20, ys.reduce((a, b) => a+b)/20]);
-  const skin = sample(lips.map((p, i) => { const q = to(p), g = to(mouth[i]), v = [q[0]-g[0], q[1]-g[1]], n = Math.hypot(...v) || 1; return [q[0]+v[0]/n*lw*z*.07, q[1]+v[1]/n*lw*z*.07]; })), full = sample(ring(.5)), gap = full-skin;
+  const at0 = ([x, y]) => red((clamp(Math.round(y), 0, H-1)*W+clamp(Math.round(x), 0, W-1))*4);
+  const around = sample(lips.map((p, i) => { const q = to(p), g = to(mouth[i]), v = [q[0]-g[0], q[1]-g[1]], n = Math.hypot(...v) || 1; return [q[0]+v[0]/n*lw*z*.07, q[1]+v[1]/n*lw*z*.07]; }));
+  // The face's own skin is the reference too: beside a face seen from the side, "around the mouth" can be background.
+  const skin = Math.max(around, f.ev ? f.ev.skin : around);
+  const inside = [.25, .5, .75].flatMap(t => ring(t)).map(at0).sort((a, b) => a-b), full = inside[Math.floor(inside.length*.75)], gap = full-skin;
   const open = clamp((dist(f.p[13], f.p[14])/lw-.04)/.06, 0, 1);
   const m = mk(W, H); m.fillStyle = '#000'; m.fillRect(0, 0, W, H); m.globalCompositeOperation = 'lighter';
   const trace = (l, dx = 0) => { const n = l.length, h = i => mix(l[i%n], l[(i+1)%n], .5); m.moveTo(h(0)[0]+dx, h(0)[1]); for (let i = 1; i <= n; i++) { const e = h(i); m.quadraticCurveTo(l[i%n][0]+dx, l[i%n][1], e[0]+dx, e[1]); } m.closePath(); };
@@ -646,10 +755,25 @@ function lipPatch(f, grad) {
     m.save(); m.shadowColor = colour; m.shadowBlur = blur; m.shadowOffsetX = 5000; m.fillStyle = '#000'; m.beginPath(); trace(edge(t), -5000); if (colour !== '#00f') trace(inner, -5000); m.fill('evenodd'); m.restore(); }
   m.restore();
   const g = m.getImageData(0, 0, W, H), e = g.data, step = (a, b, x) => { x = clamp((x-a)/(b-a), 0, 1); return x*x*(3-2*x); };
+  // Colour goes only where the photo itself is lip-coloured. The test is blurred so a shiny spot does not leave a hole.
+  // Lips with no colour of their own cannot be checked this way, so on a face seen from the side they are left alone.
+  const half = SIDES.map(sd => dist(f.p[sd.edge], f.p[4])), side = clamp((1-Math.min(...half)/Math.max(...half)-.35)/.3, 0, 1);
+  let gate = new Float32Array(W*H).fill(gap < .015 ? 1-side : 1);
+  if (gap >= .015) {
+    for (let i = 0; i < gate.length; i++) gate[i] = step(skin+gap*.12, skin+gap*.45, red(i*4));
+    const rad = Math.max(2, Math.round(lw*z*.025));
+    for (let pass = 0; pass < 2; pass++) for (const [n, o, len] of [[H, 1, W], [W, W, H]]) {            // rows, then columns
+      const out = new Float32Array(W*H);
+      for (let a = 0; a < n; a++) { const base = o === 1 ? a*W : a; let sum = 0;
+        for (let b = -rad; b < len+rad; b++) { if (b+rad < len) sum += gate[base+(b+rad)*o]; if (b-rad-1 >= 0) sum -= gate[base+(b-rad-1)*o]; if (b >= 0 && b < len) out[base+b*o] = sum/(Math.min(len-1, b+rad)-Math.max(0, b-rad)+1); } }
+      gate = out; }
+    const turned = clamp((1-Math.min(...half)/Math.max(...half)-.15)/.25, 0, 1);                      // facing the camera, the outline is trusted and pale shiny lips stay covered
+    for (let i = 0; i < gate.length; i++) gate[i] = 1-turned*(1-step(.3, .6, gate[i]));
+  }
   for (let i = 0; i < e.length; i += 4) {
     const t = red(i), y = (d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;
     const tooth = open*(1-e[i+1]/255)*step(.45, .62, y)*(1-step(skin*.35, skin*.7, t));   // bright and colourless beside an open mouth
-    e[i] = e[i]*(1-tooth)*(1-grad+grad*Math.min(1, e[i+2]/255*1.25)); e[i+1] = e[i+2] = 0;
+    e[i] = e[i]*gate[i>>2]*(1-tooth)*(1-grad+grad*Math.min(1, e[i+2]/255*1.25)); e[i+1] = e[i+2] = 0;
   }
   m.putImageData(g, 0, 0);
   return [m.canvas, x0, y0, bw, H/z];
@@ -709,28 +833,32 @@ function thumbs() {
     compose(b.querySelector('canvas'), L, 264, {set: {...DEF, bal: S.bal}, ratio: 132/92});
   }
 }
-function say(t) { $('note').textContent = t; }
+function say(t) { $('note').textContent = T(t); }
 function describe() {
   const L = lookNow();
-  say(S.look === 'auto' ? `Auto chose ${full(L)} because ${info.pick[1]}. ${L.by}.` : `${full(L)}. ${L.by}.`);
+  say(tf(S.look === 'auto' ? 'Auto chose {a} because {b}. {c}.' : '{a}. {c}.', {a: full(L), b: T(info.pick[1]), c: T(L.by)}));
 }
 function sync() {
   const f = faces[cur];
   $('touch').checked = S.touch; $('who').hidden = !S.touch; $('pt').hidden = !(S.touch && f);
   if (f) {
-    $('who-now').textContent = faces.length > 1 ? `Face ${cur+1} of ${faces.length}` : 'This face'; $('fon').checked = f.on; $('all').hidden = faces.length < 2; $('mk').value = f.s.mk;
+    $('who-now').textContent = faces.length > 1 ? tf('Face {a} of {b}', {a: cur+1, b: faces.length}) : T('This face'); $('fon').checked = f.on; $('all').hidden = faces.length < 2;
+    const style = MAKEUP.find(m => m.id === f.s.mk), key = photoNo + '/' + cur + '/' + f.s.mk;
+    if (key !== mgFor) { mgFor = key; if (f.s.mk !== 'none') mg = style.g || 'Women'; }       // show the group the chosen style is in
+    for (const b of $('mg').children) b.setAttribute('aria-pressed', b.dataset.g === mg);
+    for (const b of $('mk').children) { b.setAttribute('aria-pressed', b.dataset.id === f.s.mk); b.hidden = !!b.dataset.g && b.dataset.g !== mg; }
     for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','eyes']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri') && v > 0 ? '+'+v : v; }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','eyes']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
-  for (const b of $('brands').children) b.setAttribute('aria-pressed', b.textContent === S.brand);
+  for (const b of $('brands').children) b.setAttribute('aria-pressed', b.dataset.b === S.brand);
   try { localStorage.setItem(KEY, JSON.stringify(S)) } catch {}
   draw();
 }
 function loaded() {
-  photoNo++; faces = []; cur = 0; $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : 'Finds each face, then adds makeup and gentle retouching.';
+  photoNo++; faces = []; cur = 0; $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : T('Finds each face, then adds makeup and gentle retouching.');
   analyse(); paintMasks(); upload(0, tImg, src); upload(1, tGlow, info.glow);
   thumbs(); describe(); sync(); startFaces();
 }
@@ -772,7 +900,7 @@ async function openFile(f) {
   } finally { URL.revokeObjectURL(url); }
 }
 async function save() {
-  const b = $('save'); b.disabled = true; b.textContent = 'Saving…';
+  const b = $('save'); b.disabled = true; b.textContent = T('Saving…');
   try {
     await job;                                                                  // never save before the faces are done
     const out = document.createElement('canvas');
@@ -788,15 +916,19 @@ async function save() {
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
     }
-    say(`Sent ${name} to your downloads, ${w} × ${h} pixels.`);
+    say(tf('Sent {name} to your downloads, {w} × {h} pixels.', {name, w, h}));
   } catch (e) { console.error(e); say(e?.code === 'declined' ? 'Save cancelled.' : e?.code === 'host_unavailable' ? 'This app cannot save files. Open the page in a browser instead.' : 'The photo was not saved. Press Save photo to try again.'); }
-  finally { b.disabled = false; b.textContent = 'Save photo'; draw(); }
+  finally { b.disabled = false; b.textContent = T('Save photo'); draw(); }
 }
 
 /* ---------- Page ---------- */
-$('looks').innerHTML = [{id:'auto', name:'Auto'}, ...LOOKS].map(l => `<button data-id="${l.id}" data-b="${l.brand || ''}"><canvas></canvas><small>${l.brand || (l.plain ? 'No filter' : 'For this photo')}</small><b>${l.name}</b><svg viewBox="0 0 148 106" aria-hidden="true"><path d="M30 12C70 2 128 4 139 34c9 30-14 60-62 65C36 103 6 84 6 52 6 26 34 8 84 7c18 0 34 3 44 9"/></svg></button>`).join('');
-$('brands').innerHTML = ['All', ...BRANDS].map(b => `<button>${b}</button>`).join('');
-$('brands').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.brand = b.textContent; sync(); $('looks').scrollLeft = 0; };
+// Text that is in the page from the start, remembered in English so the language can be switched both ways
+const fixed = []; { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; n = w.nextNode();) { const t = n.nodeValue.trim(); if (t && !n.parentNode.closest('script,#note,#pnote,#save')) fixed.push([n, t]); } }
+const fixedAttr = [...document.querySelectorAll('[aria-label]')].map(e => [e, e.getAttribute('aria-label')]);
+const SHOWN = [{id:'auto', name:'Auto'}, ...LOOKS];
+$('looks').innerHTML = SHOWN.map(l => `<button data-id="${l.id}" data-b="${l.brand || ''}"><canvas></canvas><small></small><b></b><svg viewBox="0 0 148 106" aria-hidden="true"><path d="M30 12C70 2 128 4 139 34c9 30-14 60-62 65C36 103 6 84 6 52 6 26 34 8 84 7c18 0 34 3 44 9"/></svg></button>`).join('');
+$('brands').innerHTML = ['All', ...BRANDS].map(b => `<button data-b="${b}"></button>`).join('');
+$('brands').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.brand = b.dataset.b; sync(); $('looks').scrollLeft = 0; };
 $('looks').onclick = e => { const b = e.target.closest('button'); if (!b || !info) return; S.look = b.dataset.id; describe(); sync(); };
 $('open').onclick = () => $('file').click();
 $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
@@ -804,18 +936,50 @@ $('save').onclick = save;
 $('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch}; for (const f of faces) { f.s = pick(S); f.on = true; } paintMasks(); sync(); thumbs(); describe(); };
 for (const k of ['str','grain','warm','bri','flash']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
-for (const k of FACE) if (k !== 'pal') $(k)[k === 'mk' ? 'onchange' : 'oninput'] = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = k === 'mk' ? e.target.value : +e.target.value; if (k === 'mk') paintMasks(); sync(); };
+for (const k of FACE) if (k !== 'pal' && k !== 'mk') $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = +e.target.value; sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };
 $('all').onclick = () => { for (const f of faces) if (f.on) f.s = {...faces[cur].s}; paintMasks(); sync(); };
 $('who').onclick = e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; sync(); } };
-{ const hex = c => 'rgb(' + c.map(v => Math.round(v*255)) + ')';
-  $('pal').innerHTML = PALETTES.map(q => `<button data-id="${q.id}" title="${q.name}"><i></i><span>${q.zh ? `<b lang="zh">${q.zh}</b>` : ''}${q.name}</span></button>`).join('');
-  PALETTES.forEach((q, n) => { $('pal').children[n].firstChild.style.background = q.lip ?     // set from script: the site's security policy blocks style attributes
+let mg = 'Women', mgFor = '';
+{ const hex = c => 'rgb(' + c.map(v => Math.round(v*255)) + ')';                 // colours are set from script: the site's security policy blocks style attributes
+  $('pal').innerHTML = PALETTES.map(q => `<button data-id="${q.id}"><i></i><span></span></button>`).join('');
+  PALETTES.forEach((q, n) => { $('pal').children[n].firstChild.style.background = q.lip ?
     `conic-gradient(${hex(q.lip)} 0 50%, ${hex(q.lid.map(v => v*.8))} 0 75%, ${hex(q.blush.map((v, i) => v*[.98,.72,.7][i]))} 0)` : 'conic-gradient(#d9a,#fc9,#c66,#a47,#d9a)'; });
-  $('pal').onclick = e => { const b = e.target.closest('button'), f = faces[cur]; if (!b || !f) return; f.s.pal = S.pal = b.dataset.id; sync(); }; }
-{ const opt = l => l.map(m => `<option value="${m.id}">${m.name}</option>`).join(''), men = MAKEUP.filter(m => m.g), rest = MAKEUP.filter(m => !m.g);
-  $('mk').innerHTML = opt(rest.slice(0, 1)) + `<optgroup label="Women">${opt(rest.slice(1))}</optgroup><optgroup label="Men">${opt(men)}</optgroup>`; }
-$('touch').onchange = e => { S.touch = e.target.checked; if (!info) return; if (!S.touch) $('pnote').textContent = 'Finds each face, then adds makeup and gentle retouching.'; else if (faces.done) showFaces(); sync(); startFaces(); };
+  $('pal').onclick = e => { const b = e.target.closest('button'), f = faces[cur]; if (!b || !f) return; f.s.pal = S.pal = b.dataset.id; sync(); };
+  $('mg').innerHTML = ['Women', 'Men'].map(g => `<button data-g="${g}"></button>`).join('');
+  $('mg').onclick = e => { const b = e.target.closest('button'); if (b) { mg = b.dataset.g; sync(); } };
+  $('mk').innerHTML = MAKEUP.map(m => `<button data-id="${m.id}" data-g="${m.id === 'none' ? '' : m.g || 'Women'}"><i></i><span></span></button>`).join('');
+  MAKEUP.forEach((m, n) => { $('mk').children[n].firstChild.style.background = m.la ? hex(m.lip) : m.lip ? '#b3a59c' : 'linear-gradient(135deg, transparent 45%, #999 45% 55%, transparent 55%)'; });
+  $('mk').onclick = e => { const b = e.target.closest('button'), f = faces[cur]; if (!b || !f) return; f.s.mk = S.mk = b.dataset.id; paintMasks(); sync(); }; }
+// Every label on the page, in the chosen language
+function labels() {
+  document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en'; document.title = T('One click film');
+  for (const [n, t] of fixed) n.nodeValue = T(t);
+  for (const [e, t] of fixedAttr) e.setAttribute('aria-label', T(t));
+  $('lang').textContent = lang === 'zh' ? 'English' : '中文'; $('lang').lang = lang === 'zh' ? 'en' : 'zh-Hans';
+  if (!$('save').disabled) $('save').textContent = T('Save photo');
+  SHOWN.forEach((l, n) => { const b = $('looks').children[n]; b.children[1].textContent = T(l.brand || (l.plain ? 'No filter' : 'For this photo')); b.children[2].textContent = T(l.name); });
+  for (const b of $('brands').children) b.textContent = T(b.dataset.b);
+  for (const b of $('mg').children) b.textContent = T(b.dataset.g);
+  PALETTES.forEach((q, n) => $('pal').children[n].lastChild.textContent = T(q.name));
+  MAKEUP.forEach((m, n) => $('mk').children[n].lastChild.textContent = T(m.name));
+  [...$('who').children].forEach((b, i) => b.setAttribute('aria-label', tf('Edit face {n}', {n: i+1})));
+  if (info) { describe(); $('pnote').textContent = !S.touch ? T('Finds each face, then adds makeup and gentle retouching.') : faces.done ? faceNote() : $('pnote').textContent; sync(); }
+}
+$('lang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; try { localStorage.setItem(KEY + '-lang', lang) } catch {} labels(); };
+// Phone layout: one group of controls at a time
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; document.body.dataset.tab = b.dataset.tab; for (const o of $('tabs').children) o.setAttribute('aria-pressed', o === b); };
+$('tabs').firstChild.click();
+// Sliders: the value follows your finger, and a double-tap puts a slider back
+{ const bub = $('bub'); let on = null;
+  const show = el => { const q = el.getBoundingClientRect(), p = (el.value-el.min)/(el.max-el.min); bub.textContent = $('o-'+el.id).textContent; bub.hidden = false; bub.style.left = q.left+14+p*(q.width-28)+'px'; bub.style.top = q.top+2+'px'; };
+  for (const el of document.querySelectorAll('input[type=range]')) {
+    el.addEventListener('pointerdown', () => { on = el; setTimeout(() => on === el && show(el)); });
+    el.addEventListener('input', () => on === el && show(el));
+    el.addEventListener('dblclick', () => { el.value = DEF[el.id]; el.dispatchEvent(new Event('input')); });
+  }
+  for (const t of ['pointerup', 'pointercancel', 'blur', 'scroll']) addEventListener(t, () => { on = null; bub.hidden = true; }, true); }
+$('touch').onchange = e => { S.touch = e.target.checked; if (!info) return; if (!S.touch) $('pnote').textContent = T('Finds each face, then adds makeup and gentle retouching.'); else if (faces.done) showFaces(); sync(); startFaces(); };
 $('frame').onchange = e => { S.frame = e.target.value; sync(); };
 $('bal').onchange = e => { S.bal = e.target.checked; sync(); thumbs(); };
 const hold = on => { if (raw !== +on) { raw = +on; draw(); } };
@@ -830,6 +994,7 @@ addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); depth = 0; dropping(false); openFile(e.dataTransfer.files[0]); });
 addEventListener('paste', e => { const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) openFile(f); });
 
+labels();
 if (!gl) { say('This page needs WebGL 2, which this browser has turned off. Try a current version of Chrome, Edge, Firefox or Safari.'); $('open').disabled = $('save').disabled = true; }
 else {
   initGL();
