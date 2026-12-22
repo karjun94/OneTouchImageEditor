@@ -1,0 +1,25 @@
+# One click film
+
+A one-page photo editor that runs entirely in the browser. Photos are never uploaded.
+
+- 23 looks in the style of Fujifilm, Leica, Sony and Hasselblad cameras, plus classic film, instant print, black and white, and an unfiltered Original
+- Film grain, frames, warmth and brightness
+- Face touch-ups with separate settings for each face: makeup styles for women and men, contour, skin smoothing, face and eye brightening
+
+The looks are original approximations, not official profiles, and this project is not connected to those companies.
+
+## Run it
+
+Serve this folder with any static web server and open `index.html`:
+
+    python -m http.server 8770
+
+Face detection needs an internet connection the first time, to load one script from jsDelivr.
+
+## Deploy
+
+`python deploy/build.py` writes a static copy to `deploy/site/` with a strict content security policy and an nginx snippet. `deploy/install.sh` installs that copy on an nginx server.
+
+## Third-party files
+
+`face_landmarker.task`, `vision_wasm_internal.js` and `vision_wasm_internal.wasm` are from Google's MediaPipe (Apache License 2.0).
