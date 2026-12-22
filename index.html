@@ -191,7 +191,7 @@ const ZH = {
   'No makeup':'不化妆', 'Korean dewy':'韩系水光', 'Japanese flushed':'日系微醺', 'Chinese rosy':'中式玫瑰', 'Taiwanese milk tea':'台系奶茶', 'Retro Hong Kong':'复古港风',
   'Barely there':'伪素颜', 'Office polished':'通勤精致', 'Douyin glam':'抖音妆', 'Sun-kissed':'日晒妆', 'Night out':'夜晚出街', 'Party berry':'派对莓果',
   'Clean groomed':'干净清爽', 'Sharp and defined':'轮廓分明', 'Korean soft':'韩系柔和',
-  'Style colours':'妆容原色', 'Earth tones':'大地色', 'Milk tea':'奶茶色', 'Rose bean':'豆沙色', 'Peach':'蜜桃色', 'Cool pink':'樱花粉', 'Burnt orange':'脏橘色', 'Tomato red':'烂番茄色', 'Plum':'梅子色',
+  'Style colours':'妆容原色', 'Earth tones':'大地色', 'Milk tea':'奶茶色', 'Rose bean':'豆沙色', 'Peach':'蜜桃色', 'Cool pink':'樱花粉', 'Burnt orange':'脏橘色', 'Tomato red':'烂番茄色', 'Plum':'梅子色', 'Haze blue':'雾霾蓝', 'Ice blue':'冰蓝色', 'Avocado green':'牛油果绿', 'Olive green':'橄榄绿',
   // messages
   'Loading the sample…':'正在载入示例…', 'This is a sample picture. Choose, drop or paste your own photo to grade it.':'这是一张示例图片。选择、拖入或粘贴你自己的照片来调色。',
   'Opening your photo…':'正在打开照片…', 'That file is over 80 MB. Choose a smaller photo.':'这个文件超过 80 MB，请选一张小一点的照片。',
@@ -327,7 +327,12 @@ const PALETTES = [
   {id:'sakura',  name:'Cool pink', lip:[.90,.38,.50], blush:[1,.76,.84],  lid:[.94,.78,.84]},
   {id:'orange',  name:'Burnt orange', lip:[.80,.30,.14], blush:[1,.76,.62],  lid:[.86,.64,.48]},
   {id:'tomato',  name:'Tomato red', lip:[.74,.16,.10], blush:[1,.76,.68],  lid:[.84,.64,.54]},
-  {id:'plum',    name:'Plum', lip:[.52,.10,.24], blush:[.98,.72,.78], lid:[.74,.56,.64]}
+  {id:'plum',    name:'Plum', lip:[.52,.10,.24], blush:[.98,.72,.78], lid:[.74,.56,.64]},
+  // Cool eyeshadow families. The lips stay a wearable pink or nude; only the eyeshadow carries the blue or green.
+  {id:'hazeblue', name:'Haze blue',     lip:[.78,.36,.44], blush:[1,.78,.82],  lid:[.50,.62,.92]},
+  {id:'iceblue',  name:'Ice blue',      lip:[.90,.46,.54], blush:[1,.80,.86],  lid:[.66,.82,1]},
+  {id:'avocado',  name:'Avocado green', lip:[.80,.40,.32], blush:[1,.80,.70],  lid:[.64,.82,.48]},
+  {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
 const FACE = ['mk','pal','mks','sculpt','smooth','face','eyes'];                      // settings each face has for itself
 const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
