@@ -54,6 +54,7 @@ label[hidden]{display:none}
 #looks canvas{display:block;width:100%;aspect-ratio:132/92;border-radius:2px}
 #looks small{display:block;font-size:13px;color:#b4b4b1;padding-top:5px;line-height:1.2}#looks b{display:block;font-weight:500;font-size:16px;line-height:1.2}
 #brands{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:6px max(16px,3vw) 2px}
+@media (max-width:700px){#brands{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}#brands button{flex:none}}
 #brands button{min-height:44px;padding:0 16px;border:1.5px solid #6a6a68;border-radius:22px;background:none;color:#f4f4f2;font-weight:500;cursor:pointer}
 #brands [aria-pressed=true]{background:#f4f4f2;color:#0d0d0d;border-color:#f4f4f2}#brands :focus-visible{outline-color:#fff}
 #looks svg{position:absolute;left:-6%;top:-7px;width:112%;aspect-ratio:148/106;fill:none;stroke:#ff4046;stroke-width:3.5;stroke-linecap:round;display:none;pointer-events:none}
@@ -177,7 +178,9 @@ const ZH = {
   'All':'全部', 'Film':'胶片', 'For this photo':'为这张照片挑选', 'No filter':'无滤镜', 'Auto':'自动', 'Original':'原图',
   'Classic warm':'经典暖调', 'Natural':'自然', 'Monochrom high contrast':'高反差黑白', 'Soft negative':'柔和负片', 'Velvia vivid':'Velvia 鲜艳', 'Astia soft':'Astia 柔和',
   'Eterna cinema':'Eterna 电影', 'Acros mono':'Acros 黑白', 'FL film-like':'FL 胶片感', 'IN matte':'IN 哑光', 'SH soft bright':'SH 柔亮', 'VV vivid':'VV 鲜艳',
-  'Natural colour':'自然色彩', 'Rich medium format':'浓郁中画幅', 'Golden roll':'金色胶卷', 'Tungsten night':'钨丝灯夜景', 'Silver mono':'银盐黑白',
+  'Natural colour':'自然色彩', 'Rich medium format':'浓郁中画幅', 'Golden roll':'金色胶卷', 'Ektar vivid':'Ektar 鲜艳', 'Tri-X mono':'Tri-X 黑白', 'GR positive film':'GR 正片', 'Cinema teal and orange':'电影青橙色', 'Japanese airy':'日系清新', 'Hong Kong cinema':'港风电影', 'Disposable camera':'一次性相机', 'Faded 90s print':'90 年代褪色照片', 'Cream tone':'奶油色调',
+  'Soft pastel colour and creamy skin':'柔和粉彩，肤色奶油般细腻', 'Clean, vivid colour with strong reds and blues':'干净鲜艳，红蓝浓郁', 'Gritty, grainy black and white':'粗颗粒、有质感的黑白', 'High contrast, deep colour and dark blue skies':'高反差、色彩浓郁、深蓝天空', 'Orange skin, teal shadows and red glow around lights':'橙色肤色、青色暗部、灯光带红晕',
+  'Bright, soft and slightly blue-green':'明亮柔和，略带蓝绿', 'Moody green shadows, warm neon highlights, heavy grain':'暗部偏绿、霓虹暖光、颗粒浓重', 'Green-tinted shadows, soft corners and chunky grain':'暗部偏绿、边角柔和、颗粒粗', 'Warm yellow cast and washed-out blacks':'偏暖黄，黑色发灰', 'Warm, soft beige with gentle colour':'温暖柔和的米色调，色彩淡雅', 'Tungsten night':'钨丝灯夜景', 'Silver mono':'银盐黑白',
   'Warm colour and deep contrast':'色彩温暖，反差深沉', 'X100 street':'X100 街拍', 'Warm tones, teal skies and olive greens':'暖色调、青蓝天空、橄榄绿植物', 'Quiet, muted and documentary':'安静、低饱和的纪实感', 'Airy colour negative with cool greens':'通透的彩色负片，绿色偏冷',
   'Rich, punchy slide film':'浓郁鲜明的反转片', 'Everyday consumer film, sunny and nostalgic':'日常家用胶卷，阳光又怀旧', 'Instant-camera style, milky blacks and soft edges':'拍立得风格，暗部发灰，边缘柔和',
   'Cinema film after dark, cool with red glow':'夜晚的电影胶片，冷调带红色光晕', 'Press-camera black and white, bold grain':'新闻摄影式黑白，颗粒粗犷',
@@ -295,12 +298,42 @@ const LOOKS = [
    R:[.01,.0,.0], G:[0,0,0], B:[-.01,.0,.0], hal:[.03,.03,.03], vig:.04, gr:.012, gs:.8},
   {id:'hassrich', brand:'Hasselblad', name:'Rich medium format', by:'Deep contrast, full colour and a soft glow',
    con:.30, sat:1.08, lift:[.004,.004,.006], top:[1,.99,.975], sh:[-.004,0,.006], hi:[.012,.006,-.008],
-   R:[.03,-.01,-.01], G:[-.01,.01,-.02], B:[-.03,-.01,.03], hal:[.07,.06,.05], vig:.14, gr:.015, gs:.8}
+   R:[.03,-.01,-.01], G:[-.01,.01,-.02], B:[-.03,-.01,.03], hal:[.07,.06,.05], vig:.14, gr:.015, gs:.8},
+  {id:'portra', brand:'Kodak', name:'Portra 400', by:'Soft pastel colour and creamy skin',
+   ev:1.10, con:.10, sat:.92, lift:[.040,.036,.030], top:[1,.985,.950], sh:[.004,.004,0], hi:[.020,.010,-.014],
+   R:[.02,.02,0], G:[0,-.03,.03], B:[-.03,.04,-.06], hal:[.10,.07,.05], vig:.08, gr:.045, gs:1.1},
+  {id:'ektar', brand:'Kodak', name:'Ektar vivid', by:'Clean, vivid colour with strong reds and blues',
+   con:.38, sat:1.22, lift:[.004,.004,.008], top:[1,1,.99], sh:[-.004,0,.008], hi:[.008,.002,-.004],
+   R:[.05,-.03,-.02], G:[-.02,.03,-.03], B:[-.04,0,.06], hal:[.03,.02,.02], vig:.12, gr:.018, gs:.8},
+  {id:'trix', brand:'Kodak', name:'Tri-X mono', by:'Gritty, grainy black and white',
+   ev:1.10, con:.50, sat:1, lift:[.030,.030,.030], top:[.975,.975,.970], sh:[0,0,0], hi:[0,0,0],
+   R:[0,0,0], G:[0,0,0], B:[0,0,0], hal:[.06,.06,.06], vig:.22, gr:.150, gs:1.5, mono:1},
+  {id:'grpos', brand:'Ricoh', name:'GR positive film', by:'High contrast, deep colour and dark blue skies',
+   ev:.94, con:.55, sat:1.14, lift:[0,0,.004], top:[1,1,.99], sh:[-.006,-.002,.010], hi:[.006,.002,-.004],
+   R:[.04,-.03,-.02], G:[0,-.03,-.03], B:[-.05,-.04,-.04], hal:[.03,.02,.02], vig:.30, gr:.030, gs:.9},
+  {id:'cine', brand:'Film', name:'Cinema teal and orange', by:'Orange skin, teal shadows and red glow around lights',
+   con:.30, sat:1.02, lift:[.010,.022,.030], top:[1,.975,.930], sh:[-.022,.010,.022], hi:[.036,.012,-.030],
+   R:[.05,.02,-.05], G:[-.03,0,.04], B:[-.06,.05,-.02], hal:[.30,.07,.03], vig:.24, gr:.060, gs:1.2},
+  {id:'jpairy', brand:'Film', name:'Japanese airy', by:'Bright, soft and slightly blue-green',
+   ev:1.22, con:-.08, sat:.84, lift:[.050,.062,.070], top:[.985,1,1], sh:[-.010,.010,.016], hi:[-.004,.004,.008],
+   R:[0,.03,.03], G:[-.05,0,.06], B:[-.05,.06,0], hal:[.07,.08,.08], vig:0, gr:.025, gs:1},
+  {id:'hkcine', brand:'Film', name:'Hong Kong cinema', by:'Moody green shadows, warm neon highlights, heavy grain',
+   ev:.95, con:.36, sat:.92, lift:[.014,.034,.026], top:[1,.970,.900], sh:[-.016,.022,.004], hi:[.036,.014,-.030],
+   R:[.05,-.02,-.03], G:[.02,0,-.04], B:[-.06,.06,-.06], hal:[.22,.10,.04], vig:.32, gr:.085, gs:1.3},
+  {id:'dispo', brand:'Film', name:'Disposable camera', by:'Green-tinted shadows, soft corners and chunky grain',
+   ev:1.08, con:.26, sat:1.08, lift:[.030,.046,.030], top:[1,.990,.930], sh:[-.010,.022,-.004], hi:[.024,.014,-.020],
+   R:[.05,0,-.04], G:[.05,.02,-.05], B:[-.03,.05,-.06], hal:[.14,.08,.04], vig:.42, gr:.095, gs:1.5},
+  {id:'faded', brand:'Film', name:'Faded 90s print', by:'Warm yellow cast and washed-out blacks',
+   ev:1.06, con:-.04, sat:.76, lift:[.110,.092,.066], top:[.985,.955,.850], sh:[.014,.006,-.010], hi:[.020,.012,-.024],
+   R:[.02,.02,-.03], G:[.06,-.02,-.03], B:[0,.04,-.10], hal:[.10,.07,.04], vig:.16, gr:.055, gs:1.3},
+  {id:'cream', brand:'Film', name:'Cream tone', by:'Warm, soft beige with gentle colour',
+   ev:1.14, con:-.02, sat:.72, lift:[.060,.054,.044], top:[1,.985,.940], sh:[.010,.006,-.004], hi:[.018,.010,-.016],
+   R:[0,.02,.01], G:[.05,-.03,0], B:[.02,.03,-.08], hal:[.10,.08,.06], vig:.04, gr:.020, gs:1}
 ];
 // Brand names say which camera maker's style a look imitates. These are our own versions, not official profiles.
 LOOKS.push({id:'original', name:'Original', by:'No film look, colour fix or grain. Face touch-ups, Warmth, Brightness and Flash still work', plain:1,
    con:0, sat:1, lift:[0,0,0], top:[1,1,1], sh:[0,0,0], hi:[0,0,0], R:[0,0,0], G:[0,0,0], B:[0,0,0], hal:[0,0,0], vig:0, gr:0, gs:1});
-const BRANDS = ['Fujifilm', 'Leica', 'Sony', 'Hasselblad', 'Film'], full = l => !l.brand || l.brand === 'Film' ? T(l.name) : `${T(l.brand)} ${T(l.name)}`;
+const BRANDS = ['Fujifilm', 'Leica', 'Sony', 'Hasselblad', 'Ricoh', 'Kodak', 'Film'], full = l => !l.brand || l.brand === 'Film' ? T(l.name) : `${T(l.brand)} ${T(l.name)}`;
 LOOKS.sort((a, b) => BRANDS.indexOf(a.brand)-BRANDS.indexOf(b.brand));
 /* ---------- Makeup. Colours are 0-1 RGB; la, ba, sa are how strongly lips, blush and lids are applied.
    grad  0 = even lips, 1 = tint fading out from the centre      at    where blush sits: cheek, under (the eyes), lift
