@@ -22,8 +22,11 @@ h1{font-size:30px;line-height:1.05;font-weight:600;margin:0;flex:1 1 180px}
 .go{background:var(--red);border-color:var(--red);color:#fff}
 .btn:disabled{opacity:.55;cursor:default}
 main{display:grid;gap:18px;padding-bottom:18px}
-#stage{display:grid;place-items:center;border-radius:4px}
+#stage{position:relative;display:grid;place-items:center;border-radius:4px}
 #view{max-width:100%;max-height:clamp(240px,56vh,760px);display:block;box-shadow:0 2px 14px #0004;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body.reshaping #view{touch-action:none;cursor:crosshair}
+#brush{position:absolute;z-index:8;pointer-events:none;border:2px solid #fff;box-shadow:0 0 0 1.5px #0008;border-radius:50%;transform:translate(-50%,-50%)}
+#brush[hidden]{display:none}
 #stage.drop{outline:3px dashed var(--red);outline-offset:4px}
 #note{margin:0;color:var(--soft);min-height:1.45em}
 #side{display:grid;gap:14px;align-content:center;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
@@ -95,7 +98,10 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
 #mg button{min-height:44px;padding:0 22px;border:0;background:none;font-weight:600;cursor:pointer}#mg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #pt h2{font-size:21px;line-height:1.2;font-weight:600;margin:0;align-self:center}#pt .btn{align-self:center}
 #who canvas{width:60px;height:60px;border-radius:1px}
-#pnote{margin:0;color:var(--soft)}
+#pnote,#bnote{margin:0;color:var(--soft)}
+#reshape{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:grid;gap:12px}
+#bt,#liq-box{display:grid;gap:14px 28px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:end}
+#bt[hidden],#liq-box[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -106,7 +112,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
   <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif" hidden aria-label="Photo file">
 </header>
 <main>
-  <div id="stage"><canvas id="view" role="img" aria-label="Your photo with the film look applied"></canvas></div>
+  <div id="stage"><canvas id="view" role="img" aria-label="Your photo with the film look applied"></canvas><div id="brush" hidden aria-hidden="true"></div></div>
   <p id="note" role="status">Loading the sample…</p>
   <div id="side">
     <p class="tip only-m">Double-tap a slider to reset it. Press and hold the photo to see the original.</p>
@@ -138,6 +144,29 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <label>Brighten face<output id="o-face"></output><small class="tip">Adds light to this person's face and, with body skin on, the rest of their skin.</small><input type="range" id="face" min="0" max="100"></label>
     <label>Skin tone<output id="o-tone"></output><small class="tip">Left is cooler and rosier, right is warmer and more golden. Covers body skin too when that is on.</small><input type="range" id="tone" min="-50" max="50"></label>
     <label>Brighten eyes<output id="o-eyes"></output><small class="tip">Brightens the eyes.</small><input type="range" id="eyes" min="0" max="100"></label>
+    <label>Slim face<output id="o-slim"></output><small class="tip">Narrows the jawline and lower cheeks.</small><input type="range" id="slim" min="0" max="100"></label>
+    <label>Big eyes<output id="o-bigeyes"></output><small class="tip">Gently enlarges the eyes.</small><input type="range" id="bigeyes" min="0" max="100"></label>
+    <label>Slim nose<output id="o-nose"></output><small class="tip">Narrows the nose bridge and wings.</small><input type="range" id="nose" min="0" max="100"></label>
+    <label>Chin<output id="o-chin"></output><small class="tip">Left shortens the chin, right lengthens it.</small><input type="range" id="chin" min="-50" max="50"></label>
+  </div>
+  <div id="reshape">
+    <label class="tick"><input type="checkbox" id="autobody">Auto body reshape</label>
+    <p id="bnote" role="status">Finds shoulders, waist, chest, hips, arms and legs automatically.</p>
+    <div id="bt" hidden>
+      <label>Slim waist<output id="o-waist"></output><small class="tip">Narrows the waist between the ribcage and hips.</small><input type="range" id="waist" min="0" max="100"></label>
+      <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances fullness.</small><input type="range" id="chest" min="-50" max="50"></label>
+      <label>Hips / Butt<output id="o-hip"></output><small class="tip">Left narrows the hips, right enhances curves.</small><input type="range" id="hip" min="-50" max="50"></label>
+      <label>Slim arms<output id="o-arm"></output><small class="tip">Slims the upper arms and forearms.</small><input type="range" id="arm" min="0" max="100"></label>
+      <label>Slim legs<output id="o-leg"></output><small class="tip">Slims the thighs and calves.</small><input type="range" id="leg" min="0" max="100"></label>
+      <label>Longer legs<output id="o-tall"></output><small class="tip">Gently lengthens the legs.</small><input type="range" id="tall" min="0" max="100"></label>
+      <label>Shoulders<output id="o-shoulder"></output><small class="tip">Left narrows, right widens the shoulders.</small><input type="range" id="shoulder" min="-50" max="50"></label>
+    </div>
+    <label class="tick"><input type="checkbox" id="liq">Reshape body &amp; photo (brush)<small class="tip">Drag directly on the photo to fine-tune any area. Turn off to press and hold for original.</small></label>
+    <div id="liq-box" hidden>
+      <label>Brush size<output id="o-bsize"></output><input type="range" id="bsize" min="20" max="140"></label>
+      <label>Reshape strength<output id="o-bstr"></output><input type="range" id="bstr" min="10" max="100"></label>
+      <div class="pair"><button class="btn" id="qundo">Undo</button><button class="btn" id="qclear">Clear reshape</button></div>
+    </div>
   </div>
 </section>
 <nav id="tabs" aria-label="Controls"><button data-tab="looks">Looks</button><button data-tab="adjust">Adjust</button><button data-tab="faces">Faces</button></nav>
@@ -171,6 +200,23 @@ const ZH = {
   'Shading under the cheekbones and along the jaw. It does not change the face shape.':'在颧骨下方和下颌线加阴影，不会改变脸型。',
   'Softens blemishes and skin texture while keeping edges sharp.':'柔化瑕疵和肤质，同时保持轮廓清晰。',
   'Adds light to this face only.':'只提亮这一张脸。', 'Adds light to this person\'s face and, with body skin on, the rest of their skin.':'提亮这个人的脸；开启身体皮肤后，也会提亮其余皮肤。', 'Brightens the eyes.':'让眼睛更明亮。', 'Include body skin':'包括身体皮肤', 'Smooth skin, Brighten face and Skin tone also cover the neck, arms and legs. Each area follows the nearest face.':'磨皮、脸部提亮和肤色也会作用于脖子、手臂和腿。每个部位跟随最近的那张脸的设置。',
+  'Slim face':'瘦脸', 'Narrows the jawline and lower cheeks.':'收窄下颌线和两颊。',
+  'Big eyes':'大眼', 'Gently enlarges the eyes.':'自然放大双眼。',
+  'Slim nose':'瘦鼻', 'Narrows the nose bridge and wings.':'收窄鼻梁和鼻翼。',
+  'Chin':'下巴', 'Left shortens the chin, right lengthens it.':'向左缩短下巴，向右拉长下巴。',
+  'Reshape body & photo (brush)':'身体与画面塑形（画笔）', 'Drag directly on the photo to fine-tune any area. Turn off to press and hold for original.':'直接在照片上拖动微调任意部位。关闭后可按住照片看原图。',
+  'Auto body reshape':'自动身材塑形', 'Finds shoulders, waist, chest, hips, arms and legs automatically.':'自动识别肩部、腰部、胸部、臀部、手臂和腿部。',
+  'Slim waist':'瘦腰', 'Narrows the waist between the ribcage and hips.':'收窄肋骨与胯部之间的腰线。',
+  'Chest / Breast':'胸部', 'Left reduces, right enhances fullness.':'向左收小，向右更丰满。',
+  'Hips / Butt':'臀部 / 胯部', 'Left narrows the hips, right enhances curves.':'向左收窄胯部，向右更显曲线。',
+  'Slim arms':'瘦手臂', 'Slims the upper arms and forearms.':'收细大臂和小臂。',
+  'Slim legs':'瘦腿', 'Slims the thighs and calves.':'收细大腿和小腿。',
+  'Longer legs':'拉长双腿', 'Gently lengthens the legs.':'自然拉长腿部比例。',
+  'Shoulders':'肩宽', 'Left narrows, right widens the shoulders.':'向左收窄肩膀，向右加宽肩膀。',
+  'Loading body detection…':'正在载入身体识别…', 'Looking for bodies…':'正在寻找身体…',
+  'Body detection could not load. Untick and tick the box to try again.':'身体识别载入失败。取消勾选再重新勾选即可重试。',
+  'No body found in this photo.':'这张照片里没有找到身体。', 'Found 1 body.':'找到 1 个人体。', 'Found {n} bodies.':'找到 {n} 个人体。',
+  'Brush size':'画笔大小', 'Reshape strength':'塑形强度', 'Undo':'撤销', 'Clear reshape':'清除塑形',
   'Swaps the lip, blush and eyeshadow colours. The style keeps its shape and strength.':'更换口红、腮红和眼影的颜色，妆容的画法和浓度不变。',
   "Your photo is processed on this device and never uploaded. Saved copies leave out the camera and location data stored in the original. The camera brand names say which maker's style a look imitates; the looks are our own versions, not official profiles, and this site is not connected to those companies.":
     '照片只在你的设备上处理，不会上传。保存的照片不包含原图里的相机和位置信息。相机品牌名称只表示滤镜模仿的是哪家的风格；这些滤镜是我们自己调的版本，并非官方配置，本站与这些公司没有关联。',
@@ -374,8 +420,8 @@ const PALETTES = [
   {id:'avocado',  name:'Avocado green', lip:[.80,.40,.32], blush:[1,.80,.70],  lid:[.64,.82,.48]},
   {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
-const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes'];                      // settings each face has for itself
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25};
+const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin'];  // settings each face has for itself
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, autobody:false, waist:0, chest:0, hip:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
@@ -391,9 +437,10 @@ in vec2 p; out vec2 v; void main(){ v = p*.5+.5; gl_Position = vec4(p,0,1); }`;
 const FS = `#version 300 es
 precision highp float;
 in vec2 v; out vec4 o;
-uniform sampler2D img, glow, mA, mB, mC;   // mA: lips, blush, lids   mB: skin, eyes, lines   mC: contour, under-eye glow, body skin
-uniform float on;                         // the arrays below hold one entry for each face
-uniform vec4 F[10], T[10], K[10], X[10];  // X: skin tone (-1 cool and rosy .. 1 warm and golden)
+uniform sampler2D img, glow, mA, mB, mC, tWarp;   // mA: lips, blush, lids   mB: skin, eyes, lines   mC: contour, under-eye glow, body skin
+uniform float on, warpOn, bodyOn;         // the arrays below hold one entry for each face
+uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
+uniform vec4 BP[24], BS1[4], BS2[4];      // body landmarks (4 bodies x 6 vec4) and body sliders
 //         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
 uniform vec2 crop, asp;            // asp: size relative to the short edge
@@ -406,10 +453,119 @@ vec3 enc(vec3 c){ c = max(c,0.); return mix(c*12.92, 1.055*pow(c, vec3(1./2.4))-
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y) - .5; }
+vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt) {
+  vec2 ab = b - a; float len = length(ab);
+  if (len < 4. || a.x < -1e4 || b.x < -1e4) return vec2(0.);
+  vec2 dir = ab / len, perp = vec2(-dir.y, dir.x);
+  float t = clamp(dot(p - a, dir) / len, 0., 1.);
+  vec2 d = p - (a + ab * t); float r2 = dot(d, d) / (r * r);
+  if (r2 >= 1.) return vec2(0.);
+  float k = 1. - r2, u = dot(d, perp);
+  return perp * (sign(u) * amt * r * .24 * k * k * smoothstep(0., r * .22, abs(u)));
+}
+vec2 reshapeBodies(vec2 uv, vec2 res) {
+  vec2 p = uv * res, disp = vec2(0.);
+  for (int i = 0; i < 4; i++) if (BS2[i].w > .5) {
+    vec4 s1 = BS1[i], s2 = BS2[i];
+    if (s1.x == 0. && s1.y == 0. && s1.z == 0. && s1.w == 0. && s2.x == 0. && s2.y == 0. && s2.z == 0.) continue;
+    int b = i * 6;
+    vec2 shL = BP[b].xy * res, shR = BP[b].zw * res, elL = BP[b+1].xy * res, elR = BP[b+1].zw * res;
+    vec2 wrL = BP[b+2].xy * res, wrR = BP[b+2].zw * res, hpL = BP[b+3].xy * res, hpR = BP[b+3].zw * res;
+    vec2 knL = BP[b+4].xy * res, knR = BP[b+4].zw * res, anL = BP[b+5].xy * res, anR = BP[b+5].zw * res;
+    vec2 shMid = (shL + shR) * .5, hpMid = (hpL + hpR) * .5;
+    vec2 tor = hpMid - shMid; float torH = max(20., length(tor));
+    vec2 ax = tor / torH, sd = vec2(-ax.y, ax.x);
+    float bodyW = max(max(length(shR - shL), length(hpR - hpL) * 1.15), torH * .45);
+    if (s1.x > 0.) {
+      vec2 wc = mix(shMid, hpMid, .62), d = p - wc;
+      float u = dot(d, sd), vax = dot(d, ax), rx = bodyW * .56, ry = torH * .28;
+      float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
+      if (q2 < 1.) { float k = 1. - q2; disp += sd * (sign(u) * s1.x * .11 * bodyW * k * k * smoothstep(0., bodyW * .12, abs(u))); }
+    }
+    if (abs(s1.y) > 0.) {
+      float cr = bodyW * .28;
+      for (int s = 0; s < 2; s++) {
+        vec2 c = mix(shMid, s == 0 ? shL : shR, .52) + ax * (torH * .27), d = p - c;
+        float r2 = dot(d, d) / (cr * cr);
+        if (r2 < 1.) { float k = 1. - r2; disp -= d * (s1.y * .24 * k * k); }
+      }
+    }
+    if (abs(s1.z) > 0.) {
+      float hr = bodyW * .42;
+      for (int s = 0; s < 2; s++) {
+        vec2 h = (s == 0 ? hpL : hpR) + ax * (torH * .08), d = p - h;
+        float r2 = dot(d, d) / (hr * hr);
+        if (r2 < 1.) { float k = 1. - r2; disp -= d * (s1.z * .22 * k * k); }
+      }
+    }
+    if (s1.w > 0.) {
+      disp += slimSeg(p, shL, elL, bodyW * .20, s1.w) + slimSeg(p, elL, wrL, bodyW * .16, s1.w);
+      disp += slimSeg(p, shR, elR, bodyW * .20, s1.w) + slimSeg(p, elR, wrR, bodyW * .16, s1.w);
+    }
+    if (s2.x > 0.) {
+      disp += slimSeg(p, hpL, knL, bodyW * .26, s2.x) + slimSeg(p, knL, anL, bodyW * .20, s2.x);
+      disp += slimSeg(p, hpR, knR, bodyW * .26, s2.x) + slimSeg(p, knR, anR, bodyW * .20, s2.x);
+    }
+    if (s2.y > 0. && anL.x > -1e4 && anR.x > -1e4) {
+      vec2 ankMid = (anL + anR) * .5; float legL = max(20., length(ankMid - hpMid));
+      vec2 d = p - hpMid; float vl = dot(d, ax), ul = abs(dot(d, sd));
+      if (vl > 0. && ul < bodyW * 1.15) {
+        float w = smoothstep(0., legL * .22, vl) * (1. - smoothstep(legL * .85, legL * 1.25, vl)) * (1. - smoothstep(bodyW * .5, bodyW * 1.15, ul));
+        disp -= ax * (s2.y * .09 * legL * w);
+      }
+    }
+    if (abs(s2.z) > 0.) {
+      float sr = bodyW * .30;
+      for (int s = 0; s < 2; s++) {
+        vec2 sc = s == 0 ? shL : shR, d = p - sc; float sg = sign(dot(sc - shMid, sd));
+        float r2 = dot(d, d) / (sr * sr);
+        if (r2 < 1.) { float k = 1. - r2; disp -= sd * (sg * s2.z * .09 * bodyW * k * k); }
+      }
+    }
+  }
+  return uv + disp / res;
+}
+vec2 reshapeFaces(vec2 uv, vec2 res) {
+  vec2 p = uv * res, disp = vec2(0.);
+  for (int i = 0; i < 10; i++) if (F[i].z > 0. && (X[i].y > 0. || X[i].z > 0. || X[i].w > 0. || abs(FA[i].z) > 0.)) {
+    float w = F[i].z / .6;
+    vec2 fc = F[i].xy * res, ax = FA[i].xy, sd = vec2(-ax.y, ax.x);
+    if (X[i].z > 0.) {
+      float er = FA[i].w;
+      for (int e = 0; e < 2; e++) {
+        vec2 ec = (e == 0 ? E[i].xy : E[i].zw) * res, d = p - ec;
+        float r2 = dot(d, d) / (er * er);
+        if (r2 < 1.) { float k = 1. - r2; disp -= d * (X[i].z * .30 * k * k); }
+      }
+    }
+    if (X[i].y > 0.) {
+      vec2 d = p - fc; float u = dot(d, sd), vax = dot(d, ax), mf = smoothstep(0., .18 * w, abs(u));
+      for (int s = 0; s < 2; s++) {
+        float sg = s == 0 ? -1. : 1.;
+        float du = (u - sg * .42 * w) / (.32 * w), dv = (vax - .25 * w) / (.45 * w), q2 = du * du + dv * dv;
+        if (q2 < 1.) { float k = 1. - q2; disp += sd * (sg * X[i].y * .085 * w * k * k * mf); }
+      }
+    }
+    if (X[i].w > 0.) {
+      vec2 d = p - N[i].xy * res; float u = dot(d, sd), nr = .20 * w, r2 = dot(d, d) / (nr * nr);
+      if (r2 < 1.) { float k = 1. - r2; disp += sd * (sign(u) * X[i].w * .045 * w * k * k * smoothstep(0., .025 * w, abs(u))); }
+    }
+    if (abs(FA[i].z) > 0.) {
+      vec2 d = p - N[i].zw * res; float cr = .38 * w, r2 = dot(d, d) / (cr * cr);
+      if (r2 < 1.) { float k = 1. - r2; disp -= ax * (FA[i].z * .075 * w * k * k); }
+    }
+  }
+  return uv + disp / res;
+}
 void main(){
   vec2 uv = (v-.5)*crop+.5;
+  if (raw > .5) { o = vec4(texture(img, uv).rgb,1); return; }
+  vec2 res = vec2(textureSize(img,0));
+  if (warpOn > .5) uv += texture(tWarp, uv).xy;
+  if (bodyOn > .5) uv = reshapeBodies(uv, res);
+  if (on > .5) uv = reshapeFaces(uv, res);
+  uv = clamp(uv, 0., 1.);
   vec3 src = texture(img, uv).rgb;
-  if (raw > .5) { o = vec4(src,1); return; }
   // 0. face touch-ups happen before the film, like real makeup
   vec3 a = texture(mA, uv).rgb, m = texture(mB, uv).rgb, k = texture(mC, uv).rgb;
   float light = 0.;
@@ -546,7 +702,17 @@ void main(){ vec3 c=vec3(0); vec2 px=(v-.5)*asp*2.;
 /* ---------- WebGL ---------- */
 const glc = document.createElement('canvas');
 const gl = glc.getContext('webgl2', {alpha:false, antialias:false});
-let film, scene, tImg, tGlow, tA, tB, tC;
+let film, scene, tImg, tGlow, tA, tB, tC, tWarp;
+const WARP_N = 256, warpGrid = new Float32Array(WARP_N * WARP_N * 4);
+let warpStrokes = [];
+function uploadWarp() {
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, tWarp);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, WARP_N, WARP_N, 0, gl.RGBA, gl.FLOAT, warpGrid);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  for (const a of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, a, gl.CLAMP_TO_EDGE);
+}
 function program(fs) {
   const p = gl.createProgram();
   for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) {
@@ -567,8 +733,9 @@ function initGL() {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   film = program(FS); scene = program(SCENE);
   gl.useProgram(film.p); gl.uniform1i(gl.getUniformLocation(film.p, 'glow'), 1);
-  tImg = gl.createTexture(); tGlow = gl.createTexture(); tA = gl.createTexture(); tB = gl.createTexture(); tC = gl.createTexture();
-  gl.uniform1i(gl.getUniformLocation(film.p, 'mA'), 2); gl.uniform1i(gl.getUniformLocation(film.p, 'mB'), 3); gl.uniform1i(gl.getUniformLocation(film.p, 'mC'), 4);
+  tImg = gl.createTexture(); tGlow = gl.createTexture(); tA = gl.createTexture(); tB = gl.createTexture(); tC = gl.createTexture(); tWarp = gl.createTexture();
+  gl.uniform1i(gl.getUniformLocation(film.p, 'mA'), 2); gl.uniform1i(gl.getUniformLocation(film.p, 'mB'), 3); gl.uniform1i(gl.getUniformLocation(film.p, 'mC'), 4); gl.uniform1i(gl.getUniformLocation(film.p, 'tWarp'), 5);
+  uploadWarp();
 }
 function upload(unit, tex, source) {
   gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -630,7 +797,8 @@ function analyse() {
 
 /* ---------- Rendering: one path for thumbnails, preview and export ---------- */
 const lookNow = () => LOOKS.find(l => l.id === (S.look === 'auto' ? info.pick[0] : S.look));
-function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 16.5e6, ratio} = {}) {
+let viewRect = {ps:0, pt:0, w:1, h:1, crop:[1,1]};
+function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 16.5e6, ratio, warp = true} = {}) {
   if (L.plain) set = {...set, str: 0, grain: 0, bal: false};
   let W = src.width, H = src.height;
   if (frame === 'square') W = H = Math.min(W, H);
@@ -641,24 +809,40 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   const area = (W+2*pad[0]*M)*(H+(pad[1]+pad[2])*M)*k*k;
   if (area > maxArea) k *= Math.sqrt(maxArea/area);
   const w = Math.max(1, Math.round(W*k)), h = Math.max(1, Math.round(H*k)), [ps, pt, pb] = pad.map(p => Math.round(p*M*k));
+  if (out === $('view')) viewRect = {ps, pt, w, h, crop};
   size(w, h); gl.useProgram(film.p);
   for (const n of ['con','sat','lift','top','sh','hi','R','G','B','hal','vig','gs']) film.set(n, L[n]);
   const wm = set.warm/50, ev = 2**(set.bri/50)*(raw ? 1 : 1+((L.ev || 1)-1)*set.str/100), f = set.bal ? info.fix : [1,1,1];
   film.set('fix', [f[0]*ev*(1+.16*wm), f[1]*ev, f[2]*ev*(1-.22*wm)]);
   film.set('mono', L.mono || 0); film.set('gr', L.gr*set.grain/100); film.set('str', set.str/100);
   film.set('raw', raw); film.set('crop', crop); film.set('asp', [w/Math.min(w,h), h/Math.min(w,h)]);
+  film.set('warpOn', +(warp && warpStrokes.length > 0));
   const lit = faces.filter(f => f.on), sum = lit.reduce((a, f) => a+f.w, 0);    // the flash points at the faces, or the middle when there are none
   const aim = sum ? [lit.reduce((a, f) => a+f.cx*f.w, 0)/sum/src.width, 1-lit.reduce((a, f) => a+f.cy*f.w, 0)/sum/src.height] : [.5, .52];
   const reach = sum ? clamp(Math.max(...lit.map(f => Math.hypot(f.cx/src.width-aim[0], 1-f.cy/src.height-aim[1])*Math.max(src.width, src.height)+f.w*1.6))/Math.min(src.width, src.height), .45, .9) : .6;
   film.set('fl', (set.flash || 0)/100); film.set('fcen', [...aim, reach]);
   film.set('on', +(set.touch && faces.some(f => f.on)));
-  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30)};
+  film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
+  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30)};
+  if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
+    POSE_IDX.forEach((idx, j) => { const q = lm[idx]; U.BP.set(q && (q.visibility ?? 1) > .3 ? [q.x, 1-q.y] : [-100, -100], i*24 + j*2); });
+    U.BS1.set([(set.waist||0)/100, (set.chest||0)/50, (set.hip||0)/50, (set.arm||0)/100], i*4);
+    U.BS2.set([(set.leg||0)/100, (set.tall||0)/100, (set.shoulder||0)/50, 1], i*4);
+  });
   faces.forEach((f, i) => {                                                     // untouched faces are listed too, so nothing spills onto them
     U.F.set([f.cx/src.width, 1-f.cy/src.height, f.w*.6, f.w*.035], i*4);
     if (!f.on) return;
-    const c = f.s, m = styleOf(f), z = m.lip ? c.mks/100 : 0;
+    const c = f.s, m = styleOf(f), z = m.lip ? c.mks/100 : 0, p = f.p;
     U.T.set([c.smooth/100, c.face/100, c.eyes/100, Math.min(1, c.sculpt/100+(m.con || 0)*z)], i*4);
-    U.X.set([(c.tone || 0)/50, 0, 0, 0], i*4);
+    U.X.set([(c.tone || 0)/50, (c.slim || 0)/100, (c.bigeyes || 0)/100, (c.nose || 0)/100], i*4);
+    const e0x = (p[33][0]+p[133][0]+p[159][0]+p[145][0])/4, e0y = (p[33][1]+p[133][1]+p[159][1]+p[145][1])/4;
+    const e1x = (p[263][0]+p[362][0]+p[386][0]+p[374][0])/4, e1y = (p[263][1]+p[362][1]+p[386][1]+p[374][1])/4;
+    U.E.set([e0x/src.width, 1-e0y/src.height, e1x/src.width, 1-e1y/src.height], i*4);
+    const ntip = mix(p[1], p[4], .5);
+    U.N.set([ntip[0]/src.width, 1-ntip[1]/src.height, p[152][0]/src.width, 1-p[152][1]/src.height], i*4);
+    const dx = p[152][0]-p[10][0], dy = -(p[152][1]-p[10][1]), axL = Math.hypot(dx, dy) || 1;
+    const er = Math.max(f.w*.16, Math.max(dist(p[33], p[133]), dist(p[263], p[362]))*1.15);
+    U.FA.set([dx/axL, dy/axL, (c.chin || 0)/50, er], i*4);
     if (!m.lip) return;
     U.K.set([Math.min(.95, m.la*z), Math.min(1, m.ba*z), Math.min(1, m.sa*z), Math.min(1.1, z)], i*4);
     U.lip.set([...m.lip, m.glow*z], i*4); U.blush.set(m.blush, i*3); U.lid.set(m.lid, i*3);
@@ -909,12 +1093,42 @@ async function findBody() {
 }
 function startFaces() { if (S.touch && !faces.done) job = findFaces().then(findBody); else if (S.touch) job = Promise.resolve(job).then(findBody); }
 
+let poses = [], poser, poseLoading, poseJob = Promise.resolve();
+const POSE_IDX = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+async function getPoser() {
+  const at = f => new URL(f, document.baseURI).href;
+  const [model] = await Promise.all([pull(at('pose_landmarker_lite.task'), true), pull(at('vision_wasm_internal.wasm'), true)]);
+  const {PoseLandmarker} = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  return PoseLandmarker.createFromOptions({wasmLoaderPath: at('vision_wasm_internal.js'), wasmBinaryPath: at('vision_wasm_internal.wasm')},
+    {baseOptions: {modelAssetBuffer: model, delegate: 'CPU'}, runningMode: 'IMAGE', numPoses: 4, minPoseDetectionConfidence: .45, minPosePresenceConfidence: .45});
+}
+function bodyNote() {
+  const n = poses.length;
+  return !n ? T('No body found in this photo.') : n === 1 ? T('Found 1 body.') : tf('Found {n} bodies.', {n});
+}
+async function findPoses() {
+  const no = photoNo; $('bnote').textContent = T(poser ? 'Looking for bodies…' : 'Loading body detection…');
+  try {
+    poser ||= await (poseLoading ||= getPoser().finally(() => poseLoading = null));
+    if (no !== photoNo || !S.autobody) return;
+    $('bnote').textContent = T('Looking for bodies…'); await new Promise(r => setTimeout(r, 30));
+    if (no !== photoNo) return;
+    const k = Math.min(1, 1024/Math.max(src.width, src.height)), c = document.createElement('canvas');
+    c.width = Math.round(src.width*k); c.height = Math.round(src.height*k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const res = poser.detect(c);
+    poses = (res.landmarks || []).filter(lm => (lm[11]?.visibility ?? 1) > .3 || (lm[12]?.visibility ?? 1) > .3 || (lm[23]?.visibility ?? 1) > .3 || (lm[24]?.visibility ?? 1) > .3);
+    poses.done = true;
+    $('bnote').textContent = bodyNote(); sync();
+  } catch (e) { console.error(e); if (no === photoNo) $('bnote').textContent = T('Body detection could not load. Untick and tick the box to try again.'); }
+}
+function startPoses() { if (S.autobody && !poses.done) poseJob = findPoses(); }
+
 let raw = 0, queued = 0;
 function draw() { if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (info) compose($('view'), lookNow(), 1500, {frame: frameNow(), raw}); }); }
 function thumbs() {
   for (const b of $('looks').children) {
     const L = LOOKS.find(l => l.id === (b.dataset.id === 'auto' ? info.pick[0] : b.dataset.id));
-    compose(b.querySelector('canvas'), L, 264, {set: {...DEF, bal: S.bal}, ratio: 132/92});
+    compose(b.querySelector('canvas'), L, 264, {set: {...DEF, bal: S.bal}, ratio: 132/92, warp: false});
   }
 }
 function say(t) { $('note').textContent = T(t); }
@@ -922,9 +1136,13 @@ function describe() {
   const L = lookNow();
   say(tf(S.look === 'auto' ? 'Auto chose {a} because {b}. {c}.' : '{a}. {c}.', {a: full(L), b: T(info.pick[1]), c: T(L.by)}));
 }
+let liqOn = false;
 function sync() {
   const f = faces[cur];
   $('touch').checked = S.touch; $('body').checked = S.body; $('body-l').hidden = !S.touch; $('who').hidden = !S.touch; $('pt').hidden = !(S.touch && f);
+  $('autobody').checked = S.autobody; $('bt').hidden = !(S.autobody && poses.length > 0);
+  $('liq').checked = liqOn; $('liq-box').hidden = !liqOn; document.body.classList.toggle('reshaping', liqOn);
+  $('qundo').disabled = $('qclear').disabled = !warpStrokes.length;
   if (f) {
     $('who-now').textContent = faces.length > 1 ? tf('Face {a} of {b}', {a: cur+1, b: faces.length}) : T('This face'); $('fon').checked = f.on; $('all').hidden = faces.length < 2;
     const style = MAKEUP.find(m => m.id === f.s.mk), key = photoNo + '/' + cur + '/' + f.s.mk;
@@ -934,7 +1152,7 @@ function sync() {
     for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','waist','chest','hip','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
   for (const b of $('brands').children) b.setAttribute('aria-pressed', b.dataset.b === S.brand);
@@ -942,9 +1160,11 @@ function sync() {
   draw();
 }
 function loaded() {
-  photoNo++; faces = []; cur = 0; body = null; $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : T('Finds each face, then adds makeup and gentle retouching.');
+  photoNo++; faces = []; cur = 0; body = null; poses = []; warpStrokes = []; warpGrid.fill(0); uploadWarp();
+  $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : T('Finds each face, then adds makeup and gentle retouching.');
+  $('bnote').textContent = S.autobody ? '' : T('Finds shoulders, waist, chest, hips, arms and legs automatically.');
   analyse(); paintMasks(); upload(0, tImg, src); upload(1, tGlow, info.glow);
-  thumbs(); describe(); sync(); startFaces();
+  thumbs(); describe(); sync(); startFaces(); startPoses();
 }
 
 /* ---------- Opening and saving ---------- */
@@ -986,7 +1206,7 @@ async function openFile(f) {
 async function save() {
   const b = $('save'); b.disabled = true; b.textContent = T('Saving…');
   try {
-    await job;                                                                  // never save before the faces are done
+    await Promise.all([job, poseJob]);                                           // never save before the faces and bodies are done
     const out = document.createElement('canvas');
     compose(out, lookNow(), 1e5, {frame: frameNow()});
     const w = out.width, h = out.height, blob = await new Promise(r => out.toBlob(r, 'image/jpeg', .93));
@@ -1007,7 +1227,7 @@ async function save() {
 
 /* ---------- Page ---------- */
 // Text that is in the page from the start, remembered in English so the language can be switched both ways
-const fixed = []; { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; n = w.nextNode();) { const t = n.nodeValue.trim(); if (t && !n.parentNode.closest('script,#note,#pnote,#save')) fixed.push([n, t]); } }
+const fixed = []; { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; n = w.nextNode();) { const t = n.nodeValue.trim(); if (t && !n.parentNode.closest('script,#note,#pnote,#bnote,#save')) fixed.push([n, t]); } }
 const fixedAttr = [...document.querySelectorAll('[aria-label]')].map(e => [e, e.getAttribute('aria-label')]);
 const SHOWN = [{id:'auto', name:'Auto'}, ...LOOKS];
 $('looks').innerHTML = SHOWN.map(l => `<button data-id="${l.id}" data-b="${l.brand || ''}"><canvas></canvas><small></small><b></b><svg viewBox="0 0 148 106" aria-hidden="true"><path d="M30 12C70 2 128 4 139 34c9 30-14 60-62 65C36 103 6 84 6 52 6 26 34 8 84 7c18 0 34 3 44 9"/></svg></button>`).join('');
@@ -1017,8 +1237,8 @@ $('looks').onclick = e => { const b = e.target.closest('button'); if (!b || !inf
 $('open').onclick = () => $('file').click();
 $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
 $('save').onclick = save;
-$('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch}; for (const f of faces) { f.s = pick(S); f.on = true; } paintMasks(); sync(); thumbs(); describe(); };
-for (const k of ['str','grain','warm','bri','flash']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
+$('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch, autobody: S.autobody}; for (const f of faces) { f.s = pick(S); f.on = true; } warpStrokes = []; warpGrid.fill(0); uploadWarp(); paintMasks(); sync(); thumbs(); describe(); };
+for (const k of ['str','grain','warm','bri','flash','waist','chest','hip','arm','leg','tall','shoulder','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
 for (const k of FACE) if (k !== 'pal' && k !== 'mk') $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = +e.target.value; sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };
@@ -1048,7 +1268,7 @@ function labels() {
   PALETTES.forEach((q, n) => $('pal').children[n].lastChild.textContent = T(q.name));
   MAKEUP.forEach((m, n) => $('mk').children[n].lastChild.textContent = T(m.name));
   [...$('who').children].forEach((b, i) => b.setAttribute('aria-label', tf('Edit face {n}', {n: i+1})));
-  if (info) { describe(); $('pnote').textContent = !S.touch ? T('Finds each face, then adds makeup and gentle retouching.') : faces.done ? faceNote() : $('pnote').textContent; sync(); }
+  if (info) { describe(); $('pnote').textContent = !S.touch ? T('Finds each face, then adds makeup and gentle retouching.') : faces.done ? faceNote() : $('pnote').textContent; $('bnote').textContent = !S.autobody ? T('Finds shoulders, waist, chest, hips, arms and legs automatically.') : poses.done ? bodyNote() : $('bnote').textContent; sync(); }
 }
 $('lang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; try { localStorage.setItem(KEY + '-lang', lang) } catch {} labels(); };
 // Phone layout: one group of controls at a time
@@ -1065,10 +1285,70 @@ $('tabs').firstChild.click();
   for (const t of ['pointerup', 'pointercancel', 'blur', 'scroll']) addEventListener(t, () => { on = null; bub.hidden = true; }, true); }
 $('touch').onchange = e => { S.touch = e.target.checked; if (!info) return; if (!S.touch) $('pnote').textContent = T('Finds each face, then adds makeup and gentle retouching.'); else if (faces.done) showFaces(); sync(); startFaces(); };
 $('body').onchange = e => { S.body = e.target.checked; paintMasks(); sync(); startFaces(); };
+$('autobody').onchange = e => { S.autobody = e.target.checked; if (!info) return; if (!S.autobody) $('bnote').textContent = T('Finds shoulders, waist, chest, hips, arms and legs automatically.'); else if (poses.done) $('bnote').textContent = bodyNote(); sync(); startPoses(); };
+$('liq').onchange = e => { liqOn = e.target.checked; $('brush').hidden = true; sync(); };
+function applySeg(p0, p1, rNorm, str) {
+  const rx = rNorm * Math.min(src.width, src.height) / src.width, ry = rNorm * Math.min(src.width, src.height) / src.height;
+  const gx0 = clamp(Math.floor((Math.min(p0[0], p1[0]) - rx) * WARP_N), 0, WARP_N - 1), gx1 = clamp(Math.ceil((Math.max(p0[0], p1[0]) + rx) * WARP_N), 0, WARP_N - 1);
+  const gy0 = clamp(Math.floor((Math.min(p0[1], p1[1]) - ry) * WARP_N), 0, WARP_N - 1), gy1 = clamp(Math.ceil((Math.max(p0[1], p1[1]) + ry) * WARP_N), 0, WARP_N - 1);
+  const du = p1[0] - p0[0], dv = p1[1] - p0[1];
+  for (let gy = gy0; gy <= gy1; gy++) {
+    const gv = (gy + .5) / WARP_N, dy = (gv - p1[1]) / ry;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const gu = (gx + .5) / WARP_N, dx = (gu - p1[0]) / rx, d2 = dx * dx + dy * dy;
+      if (d2 < 1) {
+        const w = (1 - d2) * (1 - d2) * str * .55, idx = (gy * WARP_N + gx) * 4;
+        warpGrid[idx] = clamp(warpGrid[idx] - du * w, -.18, .18);
+        warpGrid[idx + 1] = clamp(warpGrid[idx + 1] - dv * w, -.18, .18);
+      }
+    }
+  }
+}
+function replayWarp() {
+  warpGrid.fill(0);
+  for (const s of warpStrokes) for (let i = 1; i < s.pts.length; i++) applySeg(s.pts[i - 1], s.pts[i], s.r, s.str);
+  uploadWarp(); sync();
+}
+$('qundo').onclick = () => { if (warpStrokes.length) { warpStrokes.pop(); replayWarp(); } };
+$('qclear').onclick = () => { if (warpStrokes.length) { warpStrokes = []; warpGrid.fill(0); uploadWarp(); sync(); } };
 $('frame').onchange = e => { S.frame = e.target.value; sync(); };
 $('bal').onchange = e => { S.bal = e.target.checked; sync(); thumbs(); };
 const hold = on => { if (raw !== +on) { raw = +on; draw(); } };
-for (const el of [$('cmp'), $('view')]) { el.onpointerdown = () => hold(true); el.oncontextmenu = e => { if (raw) e.preventDefault(); }; }
+$('cmp').onpointerdown = () => hold(true);
+$('cmp').oncontextmenu = e => { if (raw) e.preventDefault(); };
+{ const vw = $('view'), br = $('brush'), st = $('stage'); let stroke = null;
+  const toUV = e => {
+    const r = vw.getBoundingClientRect();
+    const cx = (e.clientX - r.left) / r.width * vw.width, cy = (e.clientY - r.top) / r.height * vw.height;
+    const vx = (cx - viewRect.ps) / viewRect.w, vy = 1 - (cy - viewRect.pt) / viewRect.h;
+    return [(vx - .5) * viewRect.crop[0] + .5, (vy - .5) * viewRect.crop[1] + .5];
+  };
+  const showBrush = e => {
+    if (!liqOn || !info) { br.hidden = true; return; }
+    const r = vw.getBoundingClientRect(), sr = st.getBoundingClientRect();
+    const d = 2 * (S.bsize / 800) * Math.min(viewRect.w / viewRect.crop[0], viewRect.h / viewRect.crop[1]) * (r.width / vw.width);
+    br.style.left = (e.clientX - sr.left) + 'px'; br.style.top = (e.clientY - sr.top) + 'px';
+    br.style.width = br.style.height = Math.max(8, d) + 'px'; br.hidden = false;
+  };
+  vw.onpointerdown = e => {
+    if (!liqOn) { hold(true); return; }
+    e.preventDefault(); vw.setPointerCapture(e.pointerId);
+    stroke = {pts: [toUV(e)], r: S.bsize / 800, str: S.bstr / 100};
+    warpStrokes.push(stroke); showBrush(e);
+  };
+  vw.onpointermove = e => {
+    showBrush(e);
+    if (!stroke) return;
+    const p = toUV(e), last = stroke.pts[stroke.pts.length - 1];
+    if (Math.hypot(p[0] - last[0], p[1] - last[1]) < .002) return;
+    stroke.pts.push(p); applySeg(last, p, stroke.r, stroke.str);
+    uploadWarp(); draw();
+  };
+  const endStroke = () => { if (stroke) { stroke = null; sync(); } };
+  vw.onpointerup = vw.onpointercancel = endStroke;
+  vw.onpointerleave = () => { br.hidden = true; };
+  vw.oncontextmenu = e => { if (raw || liqOn) e.preventDefault(); };
+}
 for (const t of ['pointerup','pointercancel','blur']) addEventListener(t, () => hold(false));
 $('cmp').onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); hold(true); } };
 $('cmp').onkeyup = $('cmp').onblur = () => hold(false);
