@@ -25,4 +25,4 @@ Face detection needs an internet connection the first time, to load one script f
 
 ## Third-party files
 
-`face_landmarker.task`, `vision_wasm_internal.js` and `vision_wasm_internal.wasm` are from Google's MediaPipe (Apache License 2.0).
+`face_landmarker.task`, `selfie_multiclass_256x256.tflite` (body skin), `vision_wasm_internal.js` and `vision_wasm_internal.wasm` are from Google's MediaPipe (Apache License 2.0).

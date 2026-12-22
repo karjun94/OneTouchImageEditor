@@ -41,6 +41,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 #bub[hidden]{display:none}
 #acts{display:flex;gap:16px}#lang{min-height:44px;padding:0 14px;font-weight:500}
 select{height:46px;border:1.5px solid var(--line);border-radius:4px;background:var(--bg);padding:0 10px;font-size:16px}
+label[hidden]{display:none}
 .tick{grid-template-columns:auto 1fr;gap:10px;align-items:center;min-height:44px}
 .tick input{grid-column:auto;width:22px;height:22px;margin:0;accent-color:var(--red)}
 .pair{display:flex;gap:10px}.pair .btn{flex:1;padding:0 8px}
@@ -122,6 +123,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
 <section id="portrait" aria-label="Faces">
   <label class="tick"><input type="checkbox" id="touch">Touch up faces</label>
   <p id="pnote" role="status">Finds each face, then adds makeup and gentle retouching.</p>
+  <label class="tick" id="body-l"><input type="checkbox" id="body">Include body skin<small class="tip">Smooth skin and Brighten face also cover the neck, arms and legs. Each area follows the nearest face.</small></label>
   <div id="who"></div>
   <div id="pt" hidden>
     <h2 id="who-now"></h2>
@@ -132,7 +134,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <label>Makeup strength<output id="o-mks"></output><small class="tip">How visible the makeup is. 100 is the style as designed.</small><input type="range" id="mks" min="0" max="150"></label>
     <label>Contour<output id="o-sculpt"></output><small class="tip">Shading under the cheekbones and along the jaw. It does not change the face shape.</small><input type="range" id="sculpt" min="0" max="100"></label>
     <label>Smooth skin<output id="o-smooth"></output><small class="tip">Softens blemishes and skin texture while keeping edges sharp.</small><input type="range" id="smooth" min="0" max="100"></label>
-    <label>Brighten face<output id="o-face"></output><small class="tip">Adds light to this face only.</small><input type="range" id="face" min="0" max="100"></label>
+    <label>Brighten face<output id="o-face"></output><small class="tip">Adds light to this person's face and, with body skin on, the rest of their skin.</small><input type="range" id="face" min="0" max="100"></label>
     <label>Brighten eyes<output id="o-eyes"></output><small class="tip">Brightens the eyes.</small><input type="range" id="eyes" min="0" max="100"></label>
   </div>
 </section>
@@ -166,7 +168,7 @@ const ZH = {
   'How visible the makeup is. 100 is the style as designed.':'妆容的明显程度。100 是妆容的标准浓度。',
   'Shading under the cheekbones and along the jaw. It does not change the face shape.':'在颧骨下方和下颌线加阴影，不会改变脸型。',
   'Softens blemishes and skin texture while keeping edges sharp.':'柔化瑕疵和肤质，同时保持轮廓清晰。',
-  'Adds light to this face only.':'只提亮这一张脸。', 'Brightens the eyes.':'让眼睛更明亮。',
+  'Adds light to this face only.':'只提亮这一张脸。', 'Adds light to this person\'s face and, with body skin on, the rest of their skin.':'提亮这个人的脸；开启身体皮肤后，也会提亮其余皮肤。', 'Brightens the eyes.':'让眼睛更明亮。', 'Include body skin':'包括身体皮肤', 'Smooth skin and Brighten face also cover the neck, arms and legs. Each area follows the nearest face.':'磨皮和脸部提亮也会作用于脖子、手臂和腿。每个部位跟随最近的那张脸的设置。',
   'Swaps the lip, blush and eyeshadow colours. The style keeps its shape and strength.':'更换口红、腮红和眼影的颜色，妆容的画法和浓度不变。',
   "Your photo is processed on this device and never uploaded. Saved copies leave out the camera and location data stored in the original. The camera brand names say which maker's style a look imitates; the looks are our own versions, not official profiles, and this site is not connected to those companies.":
     '照片只在你的设备上处理，不会上传。保存的照片不包含原图里的相机和位置信息。相机品牌名称只表示滤镜模仿的是哪家的风格；这些滤镜是我们自己调的版本，并非官方配置，本站与这些公司没有关联。',
@@ -208,6 +210,7 @@ const ZH = {
   'No faces found in this photo.':'这张照片里没有找到人脸。', 'Found 1 face. Makeup is meant for adults.':'找到 1 张脸。妆容功能仅适用于成年人。',
   'Found {n} faces. Tap one to edit it; the dials change only that face. Makeup is meant for adults.':'找到 {n} 张脸。点选其中一张来编辑，滑块只会改变那张脸。妆容功能仅适用于成年人。',
   'This face is turned too far or too covered to place makeup, so it is left untouched.':'这张脸侧得太多或被遮住太多，无法上妆，所以保持原样。',
+  '1 of them is turned too far or too covered to place makeup, so it is left untouched.':'其中 1 张侧得太多或被遮住太多，无法上妆，所以保持原样。',
   '{n} of them are turned too far or too covered to place makeup, so they are left untouched.':'其中 {n} 张侧得太多或被遮住太多，无法上妆，所以保持原样。'
 };
 let lang = 'en'; try { lang = localStorage.getItem('one-click-film-lang') || ((navigator.language || '').startsWith('zh') ? 'zh' : 'en') } catch {}
@@ -335,7 +338,7 @@ const PALETTES = [
   {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
 const FACE = ['mk','pal','mks','sculpt','smooth','face','eyes'];                      // settings each face has for itself
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
@@ -351,7 +354,7 @@ in vec2 p; out vec2 v; void main(){ v = p*.5+.5; gl_Position = vec4(p,0,1); }`;
 const FS = `#version 300 es
 precision highp float;
 in vec2 v; out vec4 o;
-uniform sampler2D img, glow, mA, mB, mC;   // mA: lips, blush, lids   mB: skin, eyes, lines   mC: contour, under-eye glow
+uniform sampler2D img, glow, mA, mB, mC;   // mA: lips, blush, lids   mB: skin, eyes, lines   mC: contour, under-eye glow, body skin
 uniform float on;                         // the arrays below hold one entry for each face
 uniform vec4 F[10], T[10], K[10];         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
@@ -381,7 +384,9 @@ void main(){
     }
     vec4 t4 = T[id], amt = K[id];
     light = .4*t4.y*m.r+.6*light/share;                                         // fades past the jaw, so no mask edge shows
-    if (m.r*t4.x > .004) {
+    float sk = max(m.r, k.b);                                                    // k.b: the rest of the person's skin (neck, arms, legs)
+    light = max(light, t4.y*k.b);
+    if (sk*t4.x > .004) {
       float R = F[id].w;
       vec2 px = R/vec2(textureSize(img,0));
       float lod = max(0., log2(R/4.));
@@ -392,7 +397,7 @@ void main(){
         float w = exp(-dot(e,e)*70.); sum += q*w; W += w;                       // similar colours only, so edges stay
       }
       vec3 fine = src-textureLod(img, uv, max(0., log2(R/6.))).rgb;             // pores and hairs, added back
-      src = mix(src, clamp(sum/W+fine*.75,0.,1.), m.r*t4.x*.85);
+      src = mix(src, clamp(sum/W+fine*.75,0.,1.), sk*t4.x*.85);
     }
     float ys = dot(src, Y);
     src = mix(src, src*vec3(.70,.59,.52), k.r*smoothstep(0.,.6,m.r)*t4.w);
@@ -642,16 +647,16 @@ const mix = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t], dist = (a, b)
 // Reads a file while showing progress. The library then gets the wasm from the browser's cache.
 // Some networks freeze a download partway, so after 4 seconds of silence it starts again on a new connection.
 const got = {};
-async function pull(url) {
+async function pull(url, quiet) {
   for (let go = 1; ; go++) {
     const stop = new AbortController(); let timer;
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 4000); };
     try {
       alive();
       const res = await fetch(url, {signal: stop.signal, cache: go > 1 ? 'reload' : 'default'}); if (!res.ok) throw Error(url + ' ' + res.status);
-      const rd = res.body.getReader(), parts = []; got[url] = 0;
-      for (let c; !(c = await rd.read()).done;) { alive(); parts.push(c.value); got[url] += c.value.length;
-        if (S.touch) $('pnote').textContent = tf('Loading face detection, {n} of 13.2 MB. Only needed once.', {n: (Object.values(got).reduce((a, b) => a+b)/1e6).toFixed(1)}); }
+      const rd = res.body.getReader(), parts = []; if (!quiet) got[url] = 0;
+      for (let c; !(c = await rd.read()).done;) { alive(); parts.push(c.value); if (!quiet) got[url] += c.value.length;
+        if (S.touch && !quiet) $('pnote').textContent = tf('Loading face detection, {n} of 13.2 MB. Only needed once.', {n: (Object.values(got).reduce((a, b) => a+b)/1e6).toFixed(1)}); }
       return new Uint8Array(await new Blob(parts).arrayBuffer());
     } catch (e) { if (go === 6) throw e; await new Promise(r => setTimeout(r, 300)); }
     finally { clearTimeout(timer); }
@@ -684,10 +689,14 @@ async function findFaces() {
     if (no !== photoNo) return;
     const W = src.width, H = src.height, list = detect(0, 0, W, H);
     // The detector misses faces that are small in the frame, so look again through overlapping tiles.
-    for (const [n, part] of Math.min(W, H) > 1200 ? [[2,.6],[4,.34]] : [[2,.6]]) for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) for (const f of detect(i*W*(1-part)/(n-1), j*H*(1-part)/(n-1), W*part, H*part))
-        if (!list.some(g => dist([f.cx,f.cy],[g.cx,g.cy]) < Math.max(f.w,g.w)*.6)) list.push(f);
-      await new Promise(r => setTimeout(r)); if (no !== photoNo) return;           // keep the page responsive
+    // Tiles are square: the detector squashes whatever it is given to a square, which shrinks faces in a tall or wide tile.
+    for (const [n, part] of [[2,.6],[4,.34]]) {
+      const side = Math.min(W, H)*part, step = (Math.min(W, H)-side)/(n-1), nx = Math.min(12, Math.ceil((W-side)/step-.01)+1), ny = Math.min(12, Math.ceil((H-side)/step-.01)+1);
+      for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) for (const f of detect(nx > 1 ? i*(W-side)/(nx-1) : 0, ny > 1 ? j*(H-side)/(ny-1) : 0, side, side))
+          if (!list.some(g => dist([f.cx,f.cy],[g.cx,g.cy]) < Math.max(f.w,g.w)*.6)) list.push(f);
+        await new Promise(r => setTimeout(r)); if (no !== photoNo) return;         // keep the page responsive
+      }
     }
     faces = list.sort((a, b) => b.w-a.w).slice(0, 10).sort((a, b) => a.cx-b.cx); faces.done = true;
     showFaces();
@@ -696,7 +705,7 @@ async function findFaces() {
 function faceNote() {
   const n = faces.length, bad = faces.filter(f => f.ev && f.ev.bad).length;
   let t = !n ? T('No faces found in this photo.') : n === 1 ? T('Found 1 face. Makeup is meant for adults.') : tf('Found {n} faces. Tap one to edit it; the dials change only that face. Makeup is meant for adults.', {n});
-  if (bad) t += ' ' + (n === 1 ? T('This face is turned too far or too covered to place makeup, so it is left untouched.') : tf('{n} of them are turned too far or too covered to place makeup, so they are left untouched.', {n: bad}));
+  if (bad) t += ' ' + (n === 1 ? T('This face is turned too far or too covered to place makeup, so it is left untouched.') : bad === 1 ? T('1 of them is turned too far or too covered to place makeup, so it is left untouched.') : tf('{n} of them are turned too far or too covered to place makeup, so they are left untouched.', {n: bad}));
   return t;
 }
 function showFaces() {
@@ -826,9 +835,38 @@ function paintMasks() {
       const e = move(P(s.edge), K.at === 'under' ? -.02 : -.12); A.translate(...c); A.rotate(Math.atan2(e[1]-c[1], e[0]-c[0])); A.scale(1, flat); A.fillStyle = g; A.fillRect(-rad, -rad, 2*rad, 2*rad); A.restore();
     }
   }
+  if (body && S.body) C.drawImage(body, 0, 0, C.canvas.width, C.canvas.height);   // blue channel: body skin
   upload(2, tA, A.canvas); upload(3, tB, B.canvas); upload(4, tC, C.canvas);
 }
-function startFaces() { if (S.touch && !faces.done) job = findFaces(); }
+// The rest of each person's skin, from a model that labels every pixel (background, hair, body skin, face skin, clothes).
+// It loads after the faces are shown, so the face tools never wait for it.
+let segm, segLoading, body = null;
+async function getSegm() {
+  const at = f => new URL(f, document.baseURI).href, model = await pull(at('selfie_multiclass_256x256.tflite'), true);
+  const {ImageSegmenter} = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  return ImageSegmenter.createFromOptions({wasmLoaderPath: at('vision_wasm_internal.js'), wasmBinaryPath: at('vision_wasm_internal.wasm')},
+    {baseOptions: {modelAssetBuffer: model, delegate: 'CPU'}, runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false});
+}
+async function findBody() {
+  const no = photoNo; if (!S.body || !S.touch || !faces.length || body) return;
+  try {
+    segm ||= await (segLoading ||= getSegm().finally(() => segLoading = null));
+    if (no !== photoNo) return;
+    const W = src.width, H = src.height, k = Math.min(1, 1024/Math.max(W, H)), out = document.createElement('canvas'); out.width = Math.round(W*k); out.height = Math.round(H*k);
+    const x = out.getContext('2d'); x.globalCompositeOperation = 'lighten';
+    for (const f of faces) {                                                    // look at the area a person of this size could fill
+      const x0 = clamp(f.cx-7*f.w, 0, W), x1 = clamp(f.cx+7*f.w, 0, W), y0 = clamp(f.cy-5*f.w, 0, H), y1 = clamp(f.cy+13*f.w, 0, H), w = x1-x0, h = y1-y0, z = Math.min(1, 512/Math.max(w, h));
+      const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(w*z)); c.height = Math.max(8, Math.round(h*z)); c.getContext('2d').drawImage(src, x0, y0, w, h, 0, 0, c.width, c.height);
+      const res = segm.segment(c), m = res.confidenceMasks[2], d = m.getAsFloat32Array(), img = new ImageData(m.width, m.height);
+      for (let i = 0; i < d.length; i++) { img.data[i*4+2] = 255; img.data[i*4+3] = 255*clamp((d[i]-.35)/.4, 0, 1); }
+      const t = document.createElement('canvas'); t.width = m.width; t.height = m.height; t.getContext('2d').putImageData(img, 0, 0); res.close();
+      x.drawImage(t, x0*k, y0*k, w*k, h*k);
+      await new Promise(r => setTimeout(r)); if (no !== photoNo) return;
+    }
+    body = out; paintMasks(); draw();
+  } catch (e) { console.error(e); }
+}
+function startFaces() { if (S.touch && !faces.done) job = findFaces().then(findBody); else if (S.touch) job = Promise.resolve(job).then(findBody); }
 
 let raw = 0, queued = 0;
 function draw() { if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (info) compose($('view'), lookNow(), 1500, {frame: frameNow(), raw}); }); }
@@ -845,7 +883,7 @@ function describe() {
 }
 function sync() {
   const f = faces[cur];
-  $('touch').checked = S.touch; $('who').hidden = !S.touch; $('pt').hidden = !(S.touch && f);
+  $('touch').checked = S.touch; $('body').checked = S.body; $('body-l').hidden = !S.touch; $('who').hidden = !S.touch; $('pt').hidden = !(S.touch && f);
   if (f) {
     $('who-now').textContent = faces.length > 1 ? tf('Face {a} of {b}', {a: cur+1, b: faces.length}) : T('This face'); $('fon').checked = f.on; $('all').hidden = faces.length < 2;
     const style = MAKEUP.find(m => m.id === f.s.mk), key = photoNo + '/' + cur + '/' + f.s.mk;
@@ -863,7 +901,7 @@ function sync() {
   draw();
 }
 function loaded() {
-  photoNo++; faces = []; cur = 0; $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : T('Finds each face, then adds makeup and gentle retouching.');
+  photoNo++; faces = []; cur = 0; body = null; $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : T('Finds each face, then adds makeup and gentle retouching.');
   analyse(); paintMasks(); upload(0, tImg, src); upload(1, tGlow, info.glow);
   thumbs(); describe(); sync(); startFaces();
 }
@@ -985,6 +1023,7 @@ $('tabs').firstChild.click();
   }
   for (const t of ['pointerup', 'pointercancel', 'blur', 'scroll']) addEventListener(t, () => { on = null; bub.hidden = true; }, true); }
 $('touch').onchange = e => { S.touch = e.target.checked; if (!info) return; if (!S.touch) $('pnote').textContent = T('Finds each face, then adds makeup and gentle retouching.'); else if (faces.done) showFaces(); sync(); startFaces(); };
+$('body').onchange = e => { S.body = e.target.checked; paintMasks(); sync(); startFaces(); };
 $('frame').onchange = e => { S.frame = e.target.value; sync(); };
 $('bal').onchange = e => { S.bal = e.target.checked; sync(); thumbs(); };
 const hold = on => { if (raw !== +on) { raw = +on; draw(); } };
