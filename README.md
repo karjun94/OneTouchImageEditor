@@ -4,6 +4,7 @@ A one-page photo editor that runs entirely in the browser. Photos are never uplo
 
 - 23 looks in the style of Fujifilm, Leica, Sony and Hasselblad cameras, plus classic film, instant print, black and white, and an unfiltered Original
 - Flash: a direct on-camera flash effect aimed at the faces in the photo
+- Makeup colour palettes: 大地色 earth tones, 奶茶色 milk tea, 豆沙色 rose bean, 蜜桃色 peach and more
 - Film grain, frames, warmth and brightness
 - Face touch-ups with separate settings for each face: makeup styles for women and men, contour, skin smoothing, face and eye brightening
 

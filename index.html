@@ -60,6 +60,10 @@ footer p{margin:0;max-width:72ch}
 #who{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px}#who:empty,#who[hidden]{display:none}
 #who button{flex:none;padding:0;border:3px solid var(--line);border-radius:4px;background:none;cursor:pointer;line-height:0}#who .off canvas{opacity:.35;filter:grayscale(1)}
 #who button[aria-pressed=true]{border-color:var(--red)}
+#pt .pal{grid-column:1/-1;min-width:0}#pal{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 8px;scroll-snap-type:x proximity;scrollbar-width:thin}
+#pal button{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 14px 4px 6px;border:1.5px solid #c9c9c4;border-radius:24px;background:#fff;color:inherit;font:inherit;font-size:15px;line-height:1.15;cursor:pointer;scroll-snap-align:start;text-align:left}
+#pal i{width:34px;height:34px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px #0002}#pal b{display:block;font-weight:600;font-size:16px}
+#pal [aria-pressed=true]{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
 #pt h2{font-size:21px;line-height:1.2;font-weight:600;margin:0;align-self:center}#pt .btn{align-self:center}
 #who canvas{width:60px;height:60px;border-radius:1px}
 #pnote{margin:0;color:var(--soft)}
@@ -96,6 +100,7 @@ footer p{margin:0;max-width:72ch}
     <label class="tick"><input type="checkbox" id="fon">Touch up this face</label>
     <button class="btn" id="all">Use on all faces</button>
     <label>Makeup<select id="mk"></select></label>
+    <div class="pal"><span id="pal-l">Makeup colours</span><div id="pal" role="group" aria-labelledby="pal-l"></div></div>
     <label>Makeup strength<output id="o-mks"></output><input type="range" id="mks" min="0" max="150"></label>
     <label>Contour<output id="o-sculpt"></output><input type="range" id="sculpt" min="0" max="100"></label>
     <label>Smooth skin<output id="o-smooth"></output><input type="range" id="smooth" min="0" max="100"></label>
@@ -212,14 +217,27 @@ const MAKEUP = [
   {id:'msoft',   g:'Men', name:'Korean soft', lip:[.82,.45,.42], la:.22, grad:.50, blush:[1,.80,.78], ba:.10, at:'cheek', lid:[.85,.72,.66], sa:.25, line:.30, brow:.40, glow:.50, con:.20},
   {id:'mnight',  g:'Men', name:'Night out', lip:[.7,.4,.4], la:0, grad:0, blush:[1,.8,.78], ba:0, at:'cheek', lid:[.55,.45,.42], sa:.35, line:.40, brow:.50, glow:.20, con:.50}
 ];
-const FACE = ['mk','mks','sculpt','smooth','face','eyes'];                      // settings each face has for itself
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, mk:'korean', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
+// Colour families that swap a style's lip, blush and eyeshadow colours; the style keeps its placement and strength.
+const PALETTES = [
+  {id:'own',     name:'Style colours'},
+  {id:'earth',   name:'Earth tones', zh:'大地色',   lip:[.66,.30,.22], blush:[1,.80,.68],  lid:[.80,.64,.52]},
+  {id:'milktea', name:'Milk tea',    zh:'奶茶色',   lip:[.76,.42,.34], blush:[1,.84,.74],  lid:[.88,.76,.66]},
+  {id:'bean',    name:'Rose bean',   zh:'豆沙色',   lip:[.72,.33,.36], blush:[1,.79,.78],  lid:[.86,.72,.72]},
+  {id:'peach',   name:'Peach',       zh:'蜜桃色',   lip:[.92,.42,.34], blush:[1,.78,.68],  lid:[.95,.78,.68]},
+  {id:'sakura',  name:'Cool pink',   zh:'樱花粉',   lip:[.90,.38,.50], blush:[1,.76,.84],  lid:[.94,.78,.84]},
+  {id:'orange',  name:'Burnt orange',zh:'脏橘色',   lip:[.80,.30,.14], blush:[1,.76,.62],  lid:[.86,.64,.48]},
+  {id:'tomato',  name:'Tomato red',  zh:'烂番茄色', lip:[.74,.16,.10], blush:[1,.76,.68],  lid:[.84,.64,.54]},
+  {id:'plum',    name:'Plum',        zh:'梅子色',   lip:[.52,.10,.24], blush:[.98,.72,.78], lid:[.74,.56,.64]}
+];
+const FACE = ['mk','pal','mks','sculpt','smooth','face','eyes'];                      // settings each face has for itself
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
 if (S.look !== 'auto' && !LOOKS.some(l => l.id === S.look)) S.look = 'auto';
 if (!['All', ...BRANDS].includes(S.brand)) S.brand = 'All';
 if (!MAKEUP.some(m => m.id === S.mk)) S.mk = 'korean';
+if (!PALETTES.some(m => m.id === S.pal)) S.pal = 'own';
 
 /* ---------- Shaders ---------- */
 const VS = `#version 300 es
@@ -505,7 +523,8 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
 const frameNow = () => S.frame === 'auto' ? lookNow().frame || 'none' : S.frame;
 
 /* ---------- Faces: found on this device with MediaPipe Face Landmarker ---------- */
-const pick = o => Object.fromEntries(FACE.map(k => [k, o[k]])), styleOf = f => MAKEUP.find(m => m.id === f.s.mk);
+const pick = o => Object.fromEntries(FACE.map(k => [k, o[k]])), styleOf = f => { const m = MAKEUP.find(m => m.id === f.s.mk), c = PALETTES.find(q => q.id === f.s.pal);
+  return m.lip && c && c.lip ? {...m, lip: c.lip, blush: c.blush, lid: c.lid} : m; };
 let faces = [], cur = 0, finder, loading, job = Promise.resolve(), photoNo = 0;
 const LIPS = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185],
   MOUTH = [78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191],
@@ -700,6 +719,7 @@ function sync() {
   $('touch').checked = S.touch; $('who').hidden = !S.touch; $('pt').hidden = !(S.touch && f);
   if (f) {
     $('who-now').textContent = faces.length > 1 ? `Face ${cur+1} of ${faces.length}` : 'This face'; $('fon').checked = f.on; $('all').hidden = faces.length < 2; $('mk').value = f.s.mk;
+    for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
   for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','eyes']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri') && v > 0 ? '+'+v : v; }
@@ -784,10 +804,15 @@ $('save').onclick = save;
 $('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch}; for (const f of faces) { f.s = pick(S); f.on = true; } paintMasks(); sync(); thumbs(); describe(); };
 for (const k of ['str','grain','warm','bri','flash']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
-for (const k of FACE) $(k)[k === 'mk' ? 'onchange' : 'oninput'] = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = k === 'mk' ? e.target.value : +e.target.value; if (k === 'mk') paintMasks(); sync(); };
+for (const k of FACE) if (k !== 'pal') $(k)[k === 'mk' ? 'onchange' : 'oninput'] = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = k === 'mk' ? e.target.value : +e.target.value; if (k === 'mk') paintMasks(); sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };
 $('all').onclick = () => { for (const f of faces) if (f.on) f.s = {...faces[cur].s}; paintMasks(); sync(); };
 $('who').onclick = e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; sync(); } };
+{ const hex = c => 'rgb(' + c.map(v => Math.round(v*255)) + ')';
+  $('pal').innerHTML = PALETTES.map(q => `<button data-id="${q.id}" title="${q.name}"><i></i><span>${q.zh ? `<b lang="zh">${q.zh}</b>` : ''}${q.name}</span></button>`).join('');
+  PALETTES.forEach((q, n) => { $('pal').children[n].firstChild.style.background = q.lip ?     // set from script: the site's security policy blocks style attributes
+    `conic-gradient(${hex(q.lip)} 0 50%, ${hex(q.lid.map(v => v*.8))} 0 75%, ${hex(q.blush.map((v, i) => v*[.98,.72,.7][i]))} 0)` : 'conic-gradient(#d9a,#fc9,#c66,#a47,#d9a)'; });
+  $('pal').onclick = e => { const b = e.target.closest('button'), f = faces[cur]; if (!b || !f) return; f.s.pal = S.pal = b.dataset.id; sync(); }; }
 { const opt = l => l.map(m => `<option value="${m.id}">${m.name}</option>`).join(''), men = MAKEUP.filter(m => m.g), rest = MAKEUP.filter(m => !m.g);
   $('mk').innerHTML = opt(rest.slice(0, 1)) + `<optgroup label="Women">${opt(rest.slice(1))}</optgroup><optgroup label="Men">${opt(men)}</optgroup>`; }
 $('touch').onchange = e => { S.touch = e.target.checked; if (!info) return; if (!S.touch) $('pnote').textContent = 'Finds each face, then adds makeup and gentle retouching.'; else if (faces.done) showFaces(); sync(); startFaces(); };
