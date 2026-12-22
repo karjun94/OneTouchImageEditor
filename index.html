@@ -80,6 +80,7 @@ footer p{margin:0;max-width:72ch}
     <label>Grain<output id="o-grain"></output><input type="range" id="grain" min="0" max="200"></label>
     <label>Warmth<output id="o-warm"></output><input type="range" id="warm" min="-50" max="50"></label>
     <label>Brightness<output id="o-bri"></output><input type="range" id="bri" min="-50" max="50"></label>
+    <label>Flash<output id="o-flash"></output><input type="range" id="flash" min="0" max="100"></label>
     <label>Frame<select id="frame"><option value="auto">Match the look</option><option value="none">No frame</option><option value="white">White border</option><option value="instant">Instant print</option><option value="square">Instant print, square</option></select></label>
     <label class="tick"><input type="checkbox" id="bal">Fix light and colour first</label>
     <div class="pair"><button class="btn" id="cmp">Hold for original</button><button class="btn" id="reset">Reset</button></div>
@@ -185,7 +186,7 @@ const LOOKS = [
    R:[.03,-.01,-.01], G:[-.01,.01,-.02], B:[-.03,-.01,.03], hal:[.07,.06,.05], vig:.14, gr:.015, gs:.8}
 ];
 // Brand names say which camera maker's style a look imitates. These are our own versions, not official profiles.
-LOOKS.push({id:'original', name:'Original', by:'No film look, colour fix or grain. Face touch-ups, Warmth and Brightness still work', plain:1,
+LOOKS.push({id:'original', name:'Original', by:'No film look, colour fix or grain. Face touch-ups, Warmth, Brightness and Flash still work', plain:1,
    con:0, sat:1, lift:[0,0,0], top:[1,1,1], sh:[0,0,0], hi:[0,0,0], R:[0,0,0], G:[0,0,0], B:[0,0,0], hal:[0,0,0], vig:0, gr:0, gs:1});
 const BRANDS = ['Fujifilm', 'Leica', 'Sony', 'Hasselblad', 'Film'], full = l => !l.brand || l.brand === 'Film' ? l.name : `${l.brand} ${l.name}`;
 LOOKS.sort((a, b) => BRANDS.indexOf(a.brand)-BRANDS.indexOf(b.brand));
@@ -212,7 +213,7 @@ const MAKEUP = [
   {id:'mnight',  g:'Men', name:'Night out', lip:[.7,.4,.4], la:0, grad:0, blush:[1,.8,.78], ba:0, at:'cheek', lid:[.55,.45,.42], sa:.35, line:.40, brow:.50, glow:.20, con:.50}
 ];
 const FACE = ['mk','mks','sculpt','smooth','face','eyes'];                      // settings each face has for itself
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, frame:'auto', bal:true, brand:'All', touch:false, mk:'korean', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, mk:'korean', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
@@ -233,7 +234,8 @@ uniform vec4 F[10], T[10], K[10];         // F: centre, size, smoothing radius  
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
 uniform vec2 crop, asp;            // asp: size relative to the short edge
 uniform vec3 fix, lift, top, sh, hi, R, G, B, hal;
-uniform float con, sat, mono, vig, gr, gs, str, raw;
+uniform float con, sat, mono, vig, gr, gs, str, raw, fl;
+uniform vec3 fcen;                  // flash: where it points (x, y) and how far it reaches
 const vec3 Y = vec3(.2126,.7152,.0722);
 vec3 lin(vec3 c){ return mix(c/12.92, pow((c+.055)/1.055, vec3(2.4)), step(.04045, c)); }
 vec3 enc(vec3 c){ c = max(c,0.); return mix(c*12.92, 1.055*pow(c, vec3(1./2.4))-.055, step(.0031308, c)); }
@@ -281,7 +283,18 @@ void main(){
   }
   // 1. exposure and white balance, in linear light. Brightened highlights roll off instead of clipping.
   vec3 up = fix*(1.+1.1*light), l = lin(src)*up;
-  l = mix(l, .8+.2*(1.-exp(-(l-.8)/.2)), step(.8, l)*step(1.0001, max(up.r,max(up.g,up.b))));
+  l = mix(l, max(.8+.2*(1.-exp(-(l-.8)/.2)), min(l, lin(src))), step(.8, l)*step(1.0001, max(up.r,max(up.g,up.b))));   // never darker than the photo was
+  // 1b. direct flash: bright, hard and slightly cool near the subject, falling off fast into a dark background
+  if (fl > 0.) {
+    vec2 fd = (uv-fcen.xy)/crop*asp; float near = exp(-dot(fd,fd)/(fcen.z*fcen.z));
+    float ly = dot(l, Y), lit = smoothstep(.02, .35, ly);                       // pale, close things catch the flash; dark ones stay dark
+    float gain = (.30+1.45*near)*(.75+.5*lit);
+    gain = gain > 1. ? 1.+(gain-1.)*(1.-smoothstep(.2, .7, ly)) : gain;         // what is already bright has no room to get brighter
+    l *= mix(1., gain, fl);
+    l = mix(l, l*l*(3.-2.*clamp(l,0.,1.)), .45*fl*(1.-step(1., ly)));           // harder contrast
+    l = mix(vec3(dot(l, Y)), l, 1.-.12*fl)*mix(vec3(1.), vec3(.965,1.,1.06), fl);
+    l = mix(l, max(.75+.25*(1.-exp(-(l-.75)/.25)), min(l, lin(src))), step(.75, l));                   // hot highlights roll off instead of clipping
+  }
   vec3 base = enc(l);
   // 2. glow: light scattering inside the film
   vec3 c = enc(l + texture(glow, uv).rgb*hal);
@@ -466,6 +479,10 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('fix', [f[0]*ev*(1+.16*wm), f[1]*ev, f[2]*ev*(1-.22*wm)]);
   film.set('mono', L.mono || 0); film.set('gr', L.gr*set.grain/100); film.set('str', set.str/100);
   film.set('raw', raw); film.set('crop', crop); film.set('asp', [w/Math.min(w,h), h/Math.min(w,h)]);
+  const lit = faces.filter(f => f.on), sum = lit.reduce((a, f) => a+f.w, 0);    // the flash points at the faces, or the middle when there are none
+  const aim = sum ? [lit.reduce((a, f) => a+f.cx*f.w, 0)/sum/src.width, 1-lit.reduce((a, f) => a+f.cy*f.w, 0)/sum/src.height] : [.5, .52];
+  const reach = sum ? clamp(Math.max(...lit.map(f => Math.hypot(f.cx/src.width-aim[0], 1-f.cy/src.height-aim[1])*Math.max(src.width, src.height)+f.w*1.6))/Math.min(src.width, src.height), .45, .9) : .6;
+  film.set('fl', (set.flash || 0)/100); film.set('fcen', [...aim, reach]);
   film.set('on', +(set.touch && faces.some(f => f.on)));
   const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30)};
   faces.forEach((f, i) => {                                                     // untouched faces are listed too, so nothing spills onto them
@@ -685,7 +702,7 @@ function sync() {
     $('who-now').textContent = faces.length > 1 ? `Face ${cur+1} of ${faces.length}` : 'This face'; $('fon').checked = f.on; $('all').hidden = faces.length < 2; $('mk').value = f.s.mk;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','mks','sculpt','smooth','face','eyes']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri') && v > 0 ? '+'+v : v; }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','eyes']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri') && v > 0 ? '+'+v : v; }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
   for (const b of $('brands').children) b.setAttribute('aria-pressed', b.textContent === S.brand);
@@ -765,7 +782,7 @@ $('open').onclick = () => $('file').click();
 $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
 $('save').onclick = save;
 $('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch}; for (const f of faces) { f.s = pick(S); f.on = true; } paintMasks(); sync(); thumbs(); describe(); };
-for (const k of ['str','grain','warm','bri']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
+for (const k of ['str','grain','warm','bri','flash']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
 for (const k of FACE) $(k)[k === 'mk' ? 'onchange' : 'oninput'] = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = k === 'mk' ? e.target.value : +e.target.value; if (k === 'mk') paintMasks(); sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };

@@ -3,6 +3,7 @@
 A one-page photo editor that runs entirely in the browser. Photos are never uploaded.
 
 - 23 looks in the style of Fujifilm, Leica, Sony and Hasselblad cameras, plus classic film, instant print, black and white, and an unfiltered Original
+- Flash: a direct on-camera flash effect aimed at the faces in the photo
 - Film grain, frames, warmth and brightness
 - Face touch-ups with separate settings for each face: makeup styles for women and men, contour, skin smoothing, face and eye brightening
 
