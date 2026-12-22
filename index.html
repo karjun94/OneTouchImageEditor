@@ -123,7 +123,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
 <section id="portrait" aria-label="Faces">
   <label class="tick"><input type="checkbox" id="touch">Touch up faces</label>
   <p id="pnote" role="status">Finds each face, then adds makeup and gentle retouching.</p>
-  <label class="tick" id="body-l"><input type="checkbox" id="body">Include body skin<small class="tip">Smooth skin and Brighten face also cover the neck, arms and legs. Each area follows the nearest face.</small></label>
+  <label class="tick" id="body-l"><input type="checkbox" id="body">Include body skin<small class="tip">Smooth skin, Brighten face and Skin tone also cover the neck, arms and legs. Each area follows the nearest face.</small></label>
   <div id="who"></div>
   <div id="pt" hidden>
     <h2 id="who-now"></h2>
@@ -135,6 +135,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <label>Contour<output id="o-sculpt"></output><small class="tip">Shading under the cheekbones and along the jaw. It does not change the face shape.</small><input type="range" id="sculpt" min="0" max="100"></label>
     <label>Smooth skin<output id="o-smooth"></output><small class="tip">Softens blemishes and skin texture while keeping edges sharp.</small><input type="range" id="smooth" min="0" max="100"></label>
     <label>Brighten face<output id="o-face"></output><small class="tip">Adds light to this person's face and, with body skin on, the rest of their skin.</small><input type="range" id="face" min="0" max="100"></label>
+    <label>Skin tone<output id="o-tone"></output><small class="tip">Left is cooler and rosier, right is warmer and more golden. Covers body skin too when that is on.</small><input type="range" id="tone" min="-50" max="50"></label>
     <label>Brighten eyes<output id="o-eyes"></output><small class="tip">Brightens the eyes.</small><input type="range" id="eyes" min="0" max="100"></label>
   </div>
 </section>
@@ -155,7 +156,7 @@ const ZH = {
   'Fix light and colour first':'先自动校正曝光和色彩', 'Hold for original':'按住看原图', 'Reset':'重置',
   'Touch up faces':'人像美化', 'Finds each face, then adds makeup and gentle retouching.':'自动找到每张脸，再加上妆容和轻度修饰。',
   'Touch up this face':'美化这张脸', 'Use on all faces':'应用到所有人脸', 'Makeup':'妆容', 'Makeup colours':'妆容色系', 'Makeup strength':'妆容浓度',
-  'Contour':'修容', 'Smooth skin':'磨皮', 'Brighten face':'脸部提亮', 'Brighten eyes':'亮眼', 'This face':'这张脸', 'Face {a} of {b}':'第 {a} 张脸（共 {b} 张）', 'Edit face {n}':'编辑第 {n} 张脸',
+  'Contour':'修容', 'Smooth skin':'磨皮', 'Brighten face':'脸部提亮', 'Brighten eyes':'亮眼', 'Skin tone':'肤色', 'Left is cooler and rosier, right is warmer and more golden. Covers body skin too when that is on.':'向左偏冷白、粉嫩，向右偏暖、金黄。开启身体皮肤后也会作用于身体。', 'This face':'这张脸', 'Face {a} of {b}':'第 {a} 张脸（共 {b} 张）', 'Edit face {n}':'编辑第 {n} 张脸',
   // what each control does
   "How much of the film look is mixed in. 0 keeps your photo's own colours.":'滤镜效果的多少。0 保留照片原本的颜色。',
   'Film grain texture. 100 is the normal amount for the look.':'胶片颗粒感。100 是该滤镜的标准颗粒。',
@@ -168,7 +169,7 @@ const ZH = {
   'How visible the makeup is. 100 is the style as designed.':'妆容的明显程度。100 是妆容的标准浓度。',
   'Shading under the cheekbones and along the jaw. It does not change the face shape.':'在颧骨下方和下颌线加阴影，不会改变脸型。',
   'Softens blemishes and skin texture while keeping edges sharp.':'柔化瑕疵和肤质，同时保持轮廓清晰。',
-  'Adds light to this face only.':'只提亮这一张脸。', 'Adds light to this person\'s face and, with body skin on, the rest of their skin.':'提亮这个人的脸；开启身体皮肤后，也会提亮其余皮肤。', 'Brightens the eyes.':'让眼睛更明亮。', 'Include body skin':'包括身体皮肤', 'Smooth skin and Brighten face also cover the neck, arms and legs. Each area follows the nearest face.':'磨皮和脸部提亮也会作用于脖子、手臂和腿。每个部位跟随最近的那张脸的设置。',
+  'Adds light to this face only.':'只提亮这一张脸。', 'Adds light to this person\'s face and, with body skin on, the rest of their skin.':'提亮这个人的脸；开启身体皮肤后，也会提亮其余皮肤。', 'Brightens the eyes.':'让眼睛更明亮。', 'Include body skin':'包括身体皮肤', 'Smooth skin, Brighten face and Skin tone also cover the neck, arms and legs. Each area follows the nearest face.':'磨皮、脸部提亮和肤色也会作用于脖子、手臂和腿。每个部位跟随最近的那张脸的设置。',
   'Swaps the lip, blush and eyeshadow colours. The style keeps its shape and strength.':'更换口红、腮红和眼影的颜色，妆容的画法和浓度不变。',
   "Your photo is processed on this device and never uploaded. Saved copies leave out the camera and location data stored in the original. The camera brand names say which maker's style a look imitates; the looks are our own versions, not official profiles, and this site is not connected to those companies.":
     '照片只在你的设备上处理，不会上传。保存的照片不包含原图里的相机和位置信息。相机品牌名称只表示滤镜模仿的是哪家的风格；这些滤镜是我们自己调的版本，并非官方配置，本站与这些公司没有关联。',
@@ -337,8 +338,8 @@ const PALETTES = [
   {id:'avocado',  name:'Avocado green', lip:[.80,.40,.32], blush:[1,.80,.70],  lid:[.64,.82,.48]},
   {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
-const FACE = ['mk','pal','mks','sculpt','smooth','face','eyes'];                      // settings each face has for itself
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, eyes:25};
+const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes'];                      // settings each face has for itself
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
@@ -356,7 +357,8 @@ precision highp float;
 in vec2 v; out vec4 o;
 uniform sampler2D img, glow, mA, mB, mC;   // mA: lips, blush, lids   mB: skin, eyes, lines   mC: contour, under-eye glow, body skin
 uniform float on;                         // the arrays below hold one entry for each face
-uniform vec4 F[10], T[10], K[10];         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
+uniform vec4 F[10], T[10], K[10], X[10];  // X: skin tone (-1 cool and rosy .. 1 warm and golden)
+//         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
 uniform vec2 crop, asp;            // asp: size relative to the short edge
 uniform vec3 fix, lift, top, sh, hi, R, G, B, hal;
@@ -399,6 +401,8 @@ void main(){
       vec3 fine = src-textureLod(img, uv, max(0., log2(R/6.))).rgb;             // pores and hairs, added back
       src = mix(src, clamp(sum/W+fine*.75,0.,1.), sk*t4.x*.85);
     }
+    float tn = X[id].x;                                                          // skin tone: a tint on skin only, before the makeup goes on
+    if (tn != 0.) src = mix(src, clamp(src*(tn > 0. ? mix(vec3(1), vec3(1.06,.97,.82), tn) : mix(vec3(1), vec3(1.0,.985,1.12), -tn)), 0., 1.), sk);
     float ys = dot(src, Y);
     src = mix(src, src*vec3(.70,.59,.52), k.r*smoothstep(0.,.6,m.r)*t4.w);
     src = mix(src, src*lid[id], a.b*amt.z);
@@ -612,12 +616,13 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   const reach = sum ? clamp(Math.max(...lit.map(f => Math.hypot(f.cx/src.width-aim[0], 1-f.cy/src.height-aim[1])*Math.max(src.width, src.height)+f.w*1.6))/Math.min(src.width, src.height), .45, .9) : .6;
   film.set('fl', (set.flash || 0)/100); film.set('fcen', [...aim, reach]);
   film.set('on', +(set.touch && faces.some(f => f.on)));
-  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30)};
+  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30)};
   faces.forEach((f, i) => {                                                     // untouched faces are listed too, so nothing spills onto them
     U.F.set([f.cx/src.width, 1-f.cy/src.height, f.w*.6, f.w*.035], i*4);
     if (!f.on) return;
     const c = f.s, m = styleOf(f), z = m.lip ? c.mks/100 : 0;
     U.T.set([c.smooth/100, c.face/100, c.eyes/100, Math.min(1, c.sculpt/100+(m.con || 0)*z)], i*4);
+    U.X.set([(c.tone || 0)/50, 0, 0, 0], i*4);
     if (!m.lip) return;
     U.K.set([Math.min(.95, m.la*z), Math.min(1, m.ba*z), Math.min(1, m.sa*z), Math.min(1.1, z)], i*4);
     U.lip.set([...m.lip, m.glow*z], i*4); U.blush.set(m.blush, i*3); U.lid.set(m.lid, i*3);
@@ -893,7 +898,7 @@ function sync() {
     for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','eyes']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
   for (const b of $('brands').children) b.setAttribute('aria-pressed', b.dataset.b === S.brand);
