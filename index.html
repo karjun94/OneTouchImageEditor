@@ -505,19 +505,20 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
     // ---- Waist (local ellipse around mid-torso) ----
-    // Stronger center pull (slider goes to 120%); steeper falloff so background moves much less.
+    // On side views, bias the center slightly forward so we hit the tummy.
     if (s1.x > 0.) {
-      vec2 wc = mix(shMid, hpMid, .55);
+      vec2 wc = mix(shMid, hpMid, sideOn ? 0.50 : 0.55);
+      if (sideOn) wc += sd * bodyW * 0.10;
       vec2 d = p - wc;
       float u = dot(d, sd), vax = dot(d, ax);
-      float rx = bodyW * (sideOn ? 0.58 : 0.44);
-      float ry = torH * (sideOn ? 0.28 : 0.24);
+      float rx = bodyW * (sideOn ? 0.48 : 0.44);
+      float ry = torH * (sideOn ? 0.20 : 0.24);
       float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
       if (q2 < 1.) {
         float k = 1. - q2;
         float fall = k * k * k;
-        float strength = sideOn ? 0.17 : 0.13;
-        float away = smoothstep(0., bodyW * .06, abs(u));
+        float strength = sideOn ? 0.22 : 0.13;
+        float away = smoothstep(0., bodyW * .05, abs(u));
         disp += sd * (sign(u) * s1.x * strength * bodyW * fall * away);
       }
     }
@@ -525,16 +526,17 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Chest / Breast ----
     if (abs(s1.y) > 0.) {
       if (sideOn) {
-        // Silhouette mode for pure side / strong ¾ views: pull the front/back of the upper torso
-        vec2 cc = mix(shMid, hpMid, .28);
+        // Silhouette mode: stronger, front-biased pull on the upper torso
+        vec2 cc = mix(shMid, hpMid, 0.30);
+        cc += sd * bodyW * 0.14;
         vec2 d = p - cc;
         float u = dot(d, sd), vax = dot(d, ax);
-        float rx = bodyW * .62, ry = torH * .22;
+        float rx = bodyW * .50, ry = torH * .18;
         float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
         if (q2 < 1.) {
           float k = 1. - q2;
           float fall = k * k * k;
-          disp += sd * (sign(u) * s1.y * 0.11 * bodyW * fall);
+          disp += sd * (sign(u) * s1.y * 0.18 * bodyW * fall);
         }
       } else if (shW > torH * .25) {
         float cr = bodyW * .22;
@@ -555,16 +557,16 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Hips / Butt ----
     if (abs(s1.z) > 0.) {
       if (sideOn) {
-        // Silhouette mode: thin or enhance the hip/butt outline in profile
-        vec2 hc = mix(shMid, hpMid, .78);
+        // Silhouette mode: tighter radius so nearby hands/arms are less likely to be pulled
+        vec2 hc = mix(shMid, hpMid, 0.84);
         vec2 d = p - hc;
         float u = dot(d, sd), vax = dot(d, ax);
-        float rx = bodyW * .70, ry = torH * .26;
+        float rx = bodyW * .48, ry = torH * .18;
         float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
         if (q2 < 1.) {
           float k = 1. - q2;
           float fall = k * k * k;
-          disp += sd * (sign(u) * s1.z * 0.13 * bodyW * fall);
+          disp += sd * (sign(u) * s1.z * 0.16 * bodyW * fall);
         }
       } else if (hpW > torH * .22) {
         float hr = bodyW * .32;
@@ -623,10 +625,9 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       }
     }
 
-    // Soft body mask: strongly reduce displacement outside a rough person silhouette.
-    // Combines torso distance with limb segment proximity so arms/legs stay free to move
-    // while background next to the body is heavily attenuated.
+    // Soft body mask + arm exclusion so torso pulls don't drag the hands.
     float bodyMask = 0.;
+    float armProx = 0.;
     {
       // Torso slab
       vec2 dT = p - mix(shMid, hpMid, .5);
@@ -634,17 +635,35 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float torso = 1. - smoothstep(bodyW * .55, bodyW * 1.15, uT) * smoothstep(torH * .55, torH * .85, vT);
       bodyMask = max(bodyMask, torso);
 
-      // Limb proximity (arms + legs)
+      // Limb proximity
       float limbR = bodyW * .28;
-      if (shL.x > -1e4 && elL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(shL, elL, .5))));
-      if (elL.x > -1e4 && wrL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, length(p - mix(elL, wrL, .5))));
-      if (shR.x > -1e4 && elR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(shR, elR, .5))));
-      if (elR.x > -1e4 && wrR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, length(p - mix(elR, wrR, .5))));
+      if (shL.x > -1e4 && elL.x > -1e4) {
+        float d = length(p - mix(shL, elL, .5));
+        bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, d));
+        armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d));
+      }
+      if (elL.x > -1e4 && wrL.x > -1e4) {
+        float d = length(p - mix(elL, wrL, .5));
+        bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, d));
+        armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d));
+      }
+      if (shR.x > -1e4 && elR.x > -1e4) {
+        float d = length(p - mix(shR, elR, .5));
+        bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, d));
+        armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d));
+      }
+      if (elR.x > -1e4 && wrR.x > -1e4) {
+        float d = length(p - mix(elR, wrR, .5));
+        bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, d));
+        armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d));
+      }
       if (hpL.x > -1e4 && knL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * 1.2, length(p - mix(hpL, knL, .5))));
       if (knL.x > -1e4 && anL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(knL, anL, .5))));
       if (hpR.x > -1e4 && knR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * 1.2, length(p - mix(hpR, knR, .5))));
       if (knR.x > -1e4 && anR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(knR, anR, .5))));
     }
+    // Reduce torso-driven displacement near the arms so hands don't get pulled apart
+    disp *= mix(1.0, 0.15, armProx);
     // Soft gate: keep full strength on the body, drop quickly outside
     disp *= smoothstep(0.12, 0.55, bodyMask);
   }
