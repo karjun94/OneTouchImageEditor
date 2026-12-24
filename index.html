@@ -1347,7 +1347,7 @@ function paintMasks() {
       const e = move(P(s.edge), K.at === 'under' ? -.02 : -.12); A.translate(...c); A.rotate(Math.atan2(e[1]-c[1], e[0]-c[0])); A.scale(1, flat); A.fillStyle = g; A.fillRect(-rad, -rad, 2*rad, 2*rad); A.restore();
     }
   }
-  if (body && S.body) C.drawImage(body, 0, 0, C.canvas.width, C.canvas.height);   // blue channel: body skin
+  if (body && S.body) C.drawImage(body.skin, 0, 0, C.canvas.width, C.canvas.height);   // blue channel: body skin (skin-only copy)
   upload(2, tA, A.canvas); upload(3, tB, B.canvas); upload(4, tC, C.canvas);
 }
 // The rest of each person's skin, from a model that labels every pixel (background, hair, body skin, face skin, clothes).
@@ -1362,7 +1362,9 @@ async function getSegm() {
 async function findBody() {
   const no = photoNo;
   // Person outline for reshape: not skin-only, and not tied to face detection.
-  if (!S.autobody || body) return;
+  // Two features use this mask: Include body skin (needs a found face) and Auto body reshape. Build it when either wants it.
+  const forSkin = S.body && S.touch && faces.length > 0;
+  if ((!forSkin && !S.autobody) || body) return;
   try {
     segm ||= await (segLoading ||= getSegm().finally(() => segLoading = null));
     if (no !== photoNo) return;
@@ -1387,6 +1389,10 @@ async function findBody() {
     const out = document.createElement('canvas'); out.width = c.width; out.height = c.height;
     out.getContext('2d').drawImage(t, 0, 0, out.width, out.height);
     if (no !== photoNo) return;
+    // The makeup masks get a skin-only copy. In mask C red means contour, so the person outline in red must not be drawn there.
+    const sk = document.createElement('canvas'); sk.width = out.width; sk.height = out.height;
+    const sx = sk.getContext('2d'); sx.drawImage(out, 0, 0); sx.globalCompositeOperation = 'multiply'; sx.fillStyle = '#00f'; sx.fillRect(0, 0, sk.width, sk.height);
+    out.skin = sk;
     body = out;
     upload(6, tPerson, body);
     paintMasks(); draw();
