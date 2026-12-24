@@ -517,7 +517,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     if (s1.x > 0.) {
       if (sideOn) {
         // Mask-edge pull: only move pixels that sit on the body outline in the waist band
-        vec2 wc = mix(shMid, hpMid, 0.50);
+        // Shifted lower so the band sits on the tummy, not the ribcage
+        vec2 wc = mix(shMid, hpMid, 0.62);
         vec2 d = p - wc;
         float u = dot(d, sd), vax = dot(d, ax);
         if (abs(vax) < torH * 0.22 && abs(u) < bodyW * 0.7) {
@@ -548,7 +549,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Chest / Breast ----
     if (abs(s1.y) > 0.) {
       if (sideOn) {
-        vec2 cc = mix(shMid, hpMid, 0.30);
+        vec2 cc = mix(shMid, hpMid, 0.42);
         vec2 d = p - cc;
         float u = dot(d, sd), vax = dot(d, ax);
         if (abs(vax) < torH * 0.18 && abs(u) < bodyW * 0.65) {
@@ -579,15 +580,15 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Hips / Butt ----
     if (abs(s1.z) > 0.) {
       if (sideOn) {
-        vec2 hc = mix(shMid, hpMid, 0.82);
+        vec2 hc = mix(shMid, hpMid, 0.95);
         vec2 d = p - hc;
         float u = dot(d, sd), vax = dot(d, ax);
-        if (abs(vax) < torH * 0.20 && abs(u) < bodyW * 0.65) {
+        if (abs(vax) < torH * 0.26 && abs(u) < bodyW * 0.65) {
           float mHere = texture(person, uv).r;
           vec2 outUv = (p + sd * sign(u) * 10.0) / res;
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
-          float band = 1.0 - smoothstep(torH * 0.08, torH * 0.20, abs(vax));
+          float band = 1.0 - smoothstep(torH * 0.10, torH * 0.26, abs(vax));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.40, abs(u))) * band;
           disp += sd * (sign(u) * s1.z * 0.22 * bodyW * max(edge * band, geo * 0.55));
         }
