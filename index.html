@@ -479,9 +479,9 @@ vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt) {
   if (dist >= r) return vec2(0.);
   // Falloff widens with the amplitude so the peak slope stays under 1.
   float amp = amt * r * 0.35;
-  float half = max(r * 0.18, amp * 1.2);
+  float halfW = max(r * 0.18, amp * 1.2);          // not "half": that is a reserved word in GLSL ES and stops the shader compiling
   float mid = r * 0.55;
-  float edge = smoothstep(mid - half, mid, dist) * (1.0 - smoothstep(mid, mid + half, dist));
+  float edge = smoothstep(mid - halfW, mid, dist) * (1.0 - smoothstep(mid, mid + halfW, dist));
   float end = smoothstep(0., 0.12, t) * (1.0 - smoothstep(0.88, 1.0, t));
   return perp * (sign(dot(d, perp)) * amp * edge * end);
 }
