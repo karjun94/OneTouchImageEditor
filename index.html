@@ -162,6 +162,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
       <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances.</small><input type="range" id="chest" min="-120" max="120"></label>
       <label>Hips<output id="o-hip"></output><small class="tip">Left slims, right enhances the hips.</small><input type="range" id="hip" min="-120" max="120"></label>
       <label>Butt<output id="o-butt"></output><small class="tip">Left slims, right enhances the butt. On side views this is the butt only.</small><input type="range" id="butt" min="-120" max="120"></label>
+      <label>Butt lift<output id="o-lift"></output><small class="tip">Lifts the butt up. Does nothing at 0.</small><input type="range" id="lift" min="0" max="120"></label>
       <label>Slim arms<output id="o-arm"></output><small class="tip">Slims the upper arms and forearms.</small><input type="range" id="arm" min="0" max="120"></label>
       <label>Slim legs<output id="o-leg"></output><small class="tip">Slims the thighs and calves.</small><input type="range" id="leg" min="0" max="120"></label>
       <label>Longer legs<output id="o-tall"></output><small class="tip">Gently lengthens the legs.</small><input type="range" id="tall" min="0" max="120"></label>
@@ -217,6 +218,7 @@ const ZH = {
   'Tummy':'腹部', 'Slims the tummy. Moves the outer line, not the middle.':'缩小腹部。移动外轮廓，不会挤压中间。',
   'Hips':'胯部', 'Left slims, right enhances the hips.':'向左缩小胯部，向右增强。',
   'Butt':'臀部', 'Left slims, right enhances the butt. On side views this is the butt only.':'向左缩小臀部，向右增强。侧身时只作用于臀部。',
+  'Butt lift':'提臀', 'Lifts the butt up. Does nothing at 0.':'向上提臀。在 0 时没有变化。',
   'Chest / Breast':'胸部', 'Left reduces, right enhances.':'向左收小，向右增强。',
   'Slim arms':'瘦手臂', 'Slims the upper arms and forearms.':'收细大臂和小臂。',
   'Slim legs':'瘦腿', 'Slims the thighs and calves.':'收细大腿和小腿。',
@@ -433,7 +435,7 @@ const PALETTES = [
   {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
 const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile'];  // settings each face has for itself
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, smile:0, autobody:false, waist:0, chest:0, hip:0, butt:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, smile:0, autobody:false, waist:0, chest:0, hip:0, butt:0, lift:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
@@ -454,7 +456,7 @@ uniform float on, warpOn, bodyOn;         // the arrays below hold one entry for
 uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
 uniform float SM[10];  // smile straighten amount per face
 uniform vec4 BP[24], BS1[4], BS2[4];
-uniform float BT[4], SV[4];             // butt amount, side-view flag (0 or 1) from JS
+uniform float BT[4], BL[4], SV[4];     // butt amount, butt lift, side amount from JS
 //         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
 uniform vec2 crop, asp;            // asp: size relative to the short edge
@@ -477,19 +479,19 @@ vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt) {
   vec2 closest = a + ab * t;
   vec2 d = p - closest; float dist = length(d);
   if (dist >= r) return vec2(0.);
-  // Falloff widens with the amplitude so the peak slope stays under 1.
-  float amp = amt * r * 0.35;
-  float halfW = max(r * 0.18, amp * 1.2);          // not "half": that is a reserved word in GLSL ES and stops the shader compiling
-  float mid = r * 0.55;
+  // Peak low enough that the falloff can both stay under slope 1 and finish inside r.
+  float amp = amt * r * 0.24;
+  float halfW = max(r * 0.20, amp * 1.6);          // 1.5/1.6 = 0.94, under the fold
+  float mid = clamp(r * 0.50, halfW, r - halfW);   // ramp always ends at the boundary
   float edge = smoothstep(mid - halfW, mid, dist) * (1.0 - smoothstep(mid, mid + halfW, dist));
-  float end = smoothstep(0., 0.12, t) * (1.0 - smoothstep(0.88, 1.0, t));
+  float end = smoothstep(0., 0.05, t) * (1.0 - smoothstep(0.90, 1.0, t));
   return perp * (sign(dot(d, perp)) * amp * edge * end);
 }
 vec2 reshapeBodies(vec2 uv, vec2 res) {
   vec2 p = uv * res, disp = vec2(0.);
   for (int i = 0; i < 4; i++) if (BS2[i].w > .5) {
     vec4 s1 = BS1[i], s2 = BS2[i];
-    if (s1.x == 0. && s1.y == 0. && s1.z == 0. && s1.w == 0. && s2.x == 0. && s2.y == 0. && s2.z == 0. && BT[i] == 0.) continue;
+    if (s1.x == 0. && s1.y == 0. && s1.z == 0. && s1.w == 0. && s2.x == 0. && s2.y == 0. && s2.z == 0. && BT[i] == 0. && BL[i] == 0.) continue;
     int b = i * 6;
     vec2 shL = BP[b].xy * res, shR = BP[b].zw * res, elL = BP[b+1].xy * res, elR = BP[b+1].zw * res;
     vec2 wrL = BP[b+2].xy * res, wrR = BP[b+2].zw * res, hpL = BP[b+3].xy * res, hpR = BP[b+3].zw * res;
@@ -506,11 +508,10 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     vec2 ax = tor / torH;
     float shW = (shL.x > -1e4 && shR.x > -1e4) ? length(shR - shL) : 0.;
     float hpW = (hpL.x > -1e4 && hpR.x > -1e4) ? length(hpR - hpL) : 0.;
-    float sideMix = smoothstep(0.25, 0.75, SV[i]);  // 0 frontal, 1 side, blended in between
-    vec2 sd;
-    if (shW > torH * .32) sd = normalize(shR - shL);
-    else if (hpW > torH * .28) sd = normalize(hpR - hpL);
-    else sd = vec2(-ax.y, ax.x);
+    float sideMix = smoothstep(0.25, 0.75, SV[i]);  // same value JS decided
+    vec2 sdSide = vec2(-ax.y, ax.x);
+    vec2 sdFront = (shW > 1.) ? normalize(shR - shL) : ((hpW > 1.) ? normalize(hpR - hpL) : sdSide);
+    vec2 sd = normalize(mix(sdFront, sdSide, sideMix));
     sd = normalize(sd - ax * dot(sd, ax));
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
@@ -545,14 +546,14 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // hands: size from the forearm so a bigger person gets a bigger hand cut-out
     if (wrL.x > -1e4) {
       float fore = (elL.x > -1e4) ? length(wrL - elL) : bodyW * 0.4;
-      float handR = max(fore * 0.55, 18.);
+      float handR = max(fore * 0.38, bodyW * 0.12);
       vec2 dir = (elL.x > -1e4) ? normalize(wrL - elL) : vec2(0., 1.);
       vec2 handC = wrL + dir * handR * 0.55;
       limbExcl = max(limbExcl, 1.0 - smoothstep(handR * 0.25, handR, length(p - handC)));
     }
     if (wrR.x > -1e4) {
       float fore = (elR.x > -1e4) ? length(wrR - elR) : bodyW * 0.4;
-      float handR = max(fore * 0.55, 18.);
+      float handR = max(fore * 0.38, bodyW * 0.12);
       vec2 dir = (elR.x > -1e4) ? normalize(wrR - elR) : vec2(0., 1.);
       vec2 handC = wrR + dir * handR * 0.55;
       limbExcl = max(limbExcl, 1.0 - smoothstep(handR * 0.25, handR, length(p - handC)));
@@ -567,7 +568,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Tummy ----
     if (s1.x > 0.) {
       if (sideMix > 0.01) {
-        float band = smoothstep(0.34, 0.42, v) * (1.0 - smoothstep(0.72, 0.82, v));
+        float band = smoothstep(0.34, 0.42, v) * (1.0 - smoothstep(0.88, 0.98, v));
         if (band > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(u) * probe) / res, 0.).r;
@@ -582,7 +583,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         vec2 wc = mix(shMid, hpMid, 0.58);
         vec2 d = p - wc;
         float fu = dot(d, sd), fv = dot(d, ax);
-        float rx = bodyW * 0.85, ry = torH * 0.42;
+        float rx = bodyW * 0.85, ry = torH * 0.50;
         float band = 1.0 - smoothstep(0.55, 1.0, abs(fv) / ry);
         float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
         if (band > 0. && edgeF > 0.) {
@@ -629,7 +630,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Hips ----
     if (abs(s1.z) > 0.) {
       if (sideMix > 0.01) {
-        float band = smoothstep(0.64, 0.74, v) * (1.0 - smoothstep(0.86, 0.96, v));
+        float band = smoothstep(0.56, 0.68, v) * (1.0 - smoothstep(0.92, 1.04, v));
         if (band > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(u) * probe) / res, 0.).r;
@@ -643,7 +644,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       if (sideMix < 0.99) {
         vec2 d = p - hpMid;
         float fu = dot(d, sd), fv = dot(d, ax);
-        float rx = bodyW * 0.90, ry = torH * 0.22;
+        float rx = bodyW * 0.90, ry = torH * 0.34;
         float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
         float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
         if (band > 0. && edgeF > 0.) {
@@ -661,7 +662,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Butt ----
     if (abs(BT[i]) > 0.) {
       if (sideMix > 0.01) {
-        float band = smoothstep(0.84, 0.94, v) * (1.0 - smoothstep(1.16, 1.28, v));
+        float band = smoothstep(0.82, 0.94, v) * (1.0 - smoothstep(1.32, 1.48, v));
         if (band > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(u) * probe) / res, 0.).r;
@@ -688,6 +689,15 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           torso += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep * (1.0 - sideMix));
         }
       }
+    }
+
+    // ---- Butt lift: up along the torso axis, 0 at the zone edges ----
+    if (BL[i] > 0.) {
+      float amp = BL[i] * 0.08 * torH;
+      float ramp = max(torH * 0.10, abs(amp) * 1.6);
+      float band = smoothstep(0.78, 0.78 + ramp / torH, v) * (1.0 - smoothstep(1.30 - ramp / torH, 1.30, v));
+      float reachL = 1.0 - smoothstep(bodyW * 0.35, bodyW * 0.90, abs(u));
+      if (band > 0. && reachL > 0.) torso -= ax * (amp * band * reachL * limbKeep);
     }
 
     // ---- Arms (always local segments – works on side views) ----
@@ -727,7 +737,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       if (vl > 0. && ul < bodyW * 1.05) {
         float w = smoothstep(0., legL * .18, vl) * (1. - smoothstep(legL * .82, legL * 1.2, vl))
                 * (1. - smoothstep(bodyW * .45, bodyW * 1.05, ul));
-        torso -= ax * (s2.y * .075 * legL * w);
+        limbs -= ax * (s2.y * .075 * legL * w);
       }
     }
 
@@ -1094,7 +1104,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('fl', (set.flash || 0)/100); film.set('fcen', [...aim, reach]);
   film.set('on', +(set.touch && faces.some(f => f.on)));
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
-  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
+  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
   if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
     const sc = lm.sideScale ?? 1; // < 1 on strong side views
     // Silhouette effects (waist / arms / legs / side-mode chest & hip) stay nearly full strength.
@@ -1118,6 +1128,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
       1
     ], i * 4);
     U.BT[i] = (set.butt || 0) / 120 * scWidth;
+    U.BL[i] = (set.lift || 0) / 120 * scSilhouette;
     U.SV[i] = lm.sideAmt ?? (lm.sideView ? 1 : 0);
   });
   faces.forEach((f, i) => {                                                     // untouched faces are listed too, so nothing spills onto them
@@ -1144,7 +1155,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   });
   for (const n in U) {
     const loc = gl.getUniformLocation(film.p, n);
-    if (n === 'SM' || n === 'BT' || n === 'SV') gl.uniform1fv(loc, U[n]);
+    if (n === 'SM' || n === 'BT' || n === 'BL' || n === 'SV') gl.uniform1fv(loc, U[n]);
     else if (n === 'blush' || n === 'lid') gl.uniform3fv(loc, U[n]);
     else gl.uniform4fv(loc, U[n]);
   }
@@ -1406,12 +1417,11 @@ async function findBody() {
   if ((!forSkin && !S.autobody) || (body && body.fromCrops === needCrops)) return;
   try {
     segm ||= await (segLoading ||= getSegm().finally(() => segLoading = null));
-    if (no !== photoNo) return;
+    if (no !== photoNo || (body && body.fromCrops === needCrops)) return;
     const W = src.width, H = src.height;
-    const out = document.createElement('canvas');
-    out.width = Math.max(8, Math.round(Math.min(W, 1024)));
-    out.height = Math.max(8, Math.round(out.width * H / W));
-    const ox = out.getContext('2d');
+    const built = document.createElement('canvas');
+    built.width = 256; built.height = Math.max(8, Math.round(256 * H / W));
+    const ox = built.getContext('2d');
 
     const paint = (cw, ch, m) => {
       const skin = m[2]?.getAsFloat32Array(), face = m[3]?.getAsFloat32Array(), clothes = m[4]?.getAsFloat32Array();
@@ -1430,39 +1440,42 @@ async function findBody() {
       return t;
     };
 
-    // Whole-photo pass first, so anyone without a pose still has a mask and body skin.
-    const full = document.createElement('canvas');
-    full.width = out.width; full.height = out.height;
-    full.getContext('2d').drawImage(src, 0, 0, full.width, full.height);
-    const fullRes = segm.segment(full);
-    ox.drawImage(paint(full.width, full.height, fullRes.confidenceMasks), 0, 0);
-    fullRes.close();
-
-    // Then a padded crop per body, only from joints that are visible and inside the frame.
-    ox.globalCompositeOperation = 'lighten';
-    for (const lm of poses) {
-      const pts = POSE_IDX.map(i => lm[i]).filter(q => q && (q.visibility ?? 1) > .22 && q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1);
-      if (pts.length < 3) continue;
-      const xs = pts.map(q => q.x * W), ys = pts.map(q => q.y * H);
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      const pad = Math.max(x1 - x0, y1 - y0) * 0.35;
-      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, side = Math.max(x1 - x0, y1 - y0) + pad * 2;
-      const bx = Math.max(0, cx - side / 2), by = Math.max(0, cy - side / 2);
-      const bw = Math.min(W - bx, side), bh = Math.min(H - by, side);
-      if (bw < 8 || bh < 8) continue;
-      const c = document.createElement('canvas'); c.width = c.height = 256;
-      c.getContext('2d').drawImage(src, bx, by, bw, bh, 0, 0, 256, 256);
-      const res = segm.segment(c);
-      const t = paint(256, 256, res.confidenceMasks); res.close();
-      ox.drawImage(t, bx / W * out.width, by / H * out.height, bw / W * out.width, bh / H * out.height);
-      if (no !== photoNo) return;
+    // Whole-photo pass at 256 (the model size). Skipped when we already have one and only crops are new.
+    if (!(body && !body.fromCrops && needCrops)) {
+      const full = document.createElement('canvas'); full.width = full.height = 256;
+      full.getContext('2d').drawImage(src, 0, 0, 256, 256);
+      const fullRes = segm.segment(full);
+      ox.drawImage(paint(256, 256, fullRes.confidenceMasks), 0, 0, built.width, built.height);
+      fullRes.close();
+    } else {
+      ox.drawImage(body, 0, 0, built.width, built.height);
     }
 
-    const sk = document.createElement('canvas'); sk.width = out.width; sk.height = out.height;
-    const sx = sk.getContext('2d'); sx.drawImage(out, 0, 0); sx.globalCompositeOperation = 'multiply'; sx.fillStyle = '#00f'; sx.fillRect(0, 0, sk.width, sk.height);
-    out.skin = sk;
-    out.fromCrops = needCrops;
-    body = out;
+    // Square crops. Let them hang off the photo; skip one that is most of the frame.
+    if (needCrops) {
+      ox.globalCompositeOperation = 'lighten';
+      for (const lm of poses) {
+        const pts = POSE_IDX.map(i => lm[i]).filter(q => q && (q.visibility ?? 1) > .22 && q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1);
+        if (pts.length < 3) continue;
+        const xs = pts.map(q => q.x * W), ys = pts.map(q => q.y * H);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const pad = Math.max(x1 - x0, y1 - y0) * 0.35;
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, side = Math.max(x1 - x0, y1 - y0) + pad * 2;
+        if (side > Math.max(W, H) * 0.7) continue;
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        c.getContext('2d').drawImage(src, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256);
+        const res = segm.segment(c);
+        const t = paint(256, 256, res.confidenceMasks); res.close();
+        ox.drawImage(t, (cx - side / 2) / W * built.width, (cy - side / 2) / H * built.height, side / W * built.width, side / H * built.height);
+        if (no !== photoNo) return;
+      }
+    }
+
+    const sk = document.createElement('canvas'); sk.width = built.width; sk.height = built.height;
+    const sx = sk.getContext('2d'); sx.drawImage(built, 0, 0); sx.globalCompositeOperation = 'multiply'; sx.fillStyle = '#00f'; sx.fillRect(0, 0, sk.width, sk.height);
+    built.skin = sk;
+    built.fromCrops = needCrops;
+    body = built;
     upload(6, tPerson, body);
     paintMasks(); draw();
   } catch (e) { console.error(e); }
@@ -1497,31 +1510,30 @@ async function findPoses() {
     const k = Math.min(1, 1024/Math.max(src.width, src.height)), c = document.createElement('canvas');
     c.width = Math.round(src.width*k); c.height = Math.round(src.height*k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     const res = poser.detect(c);
-    const worlds = res.worldLandmarks || [];
-    poses = (res.landmarks || []).filter(lm => {
+    const raw = res.landmarks || [], worlds = res.worldLandmarks || [];
+    const paired = raw.map((lm, i) => ({ lm, w: worlds[i] }));
+    poses = paired.filter(({ lm }) => {
       const vis = i => (lm[i]?.visibility ?? 1);
       return (vis(11) > .25 || vis(12) > .25) && (vis(23) > .2 || vis(24) > .2);
-    }).map((lm, i) => {
+    }).map(({ lm, w }) => {
       const shL = lm[11], shR = lm[12], hpL = lm[23], hpR = lm[24];
       const sx = src.width, sy = src.height;
       const dist = (a, b) => (a && b) ? Math.hypot((a.x - b.x) * sx, (a.y - b.y) * sy) : 0;
       const shDist = dist(shL, shR), hpDist = dist(hpL, hpR);
       const torsoH = dist(shL, hpL) || dist(shR, hpR) || sy * 0.3;
       const width = Math.max(shDist, hpDist);
-      // Prefer shoulder yaw from world landmarks (x vs z). Fall back to the 2D width ratio.
       let sideAmt = width < torsoH * 0.32 ? 1 : width < torsoH * 0.50 ? (0.50 - width / torsoH) / 0.18 : 0;
-      const w = worlds[i];
-      if (w && w[11] && w[12]) {
+      const bothShoulders = (shL?.visibility ?? 1) > .22 && (shR?.visibility ?? 1) > .22;
+      if (bothShoulders && w && w[11] && w[12]) {
         const dx = w[12].x - w[11].x, dz = w[12].z - w[11].z;
         const span = Math.hypot(dx, dz) || 1;
-        sideAmt = Math.min(1, Math.abs(dz) / span / 0.85); // 0 frontal, 1 side-on
+        sideAmt = Math.min(1, Math.abs(dz) / span / 0.85);
       }
       const sideView = sideAmt > 0.55;
       return Object.assign(lm, { sideView, sideAmt, sideScale: 1 - sideAmt * 0.65 });
     });
     poses.done = true;
     $('bnote').textContent = bodyNote(); sync();
-    body = null;                                 // poses arrived: rebuild so crops are used
     bodyJob = findBody();
     await bodyJob;
   } catch (e) { console.error(e); if (no === photoNo) $('bnote').textContent = T('Body detection could not load. Untick and tick the box to try again.'); }
@@ -1559,7 +1571,7 @@ function sync() {
     for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','butt','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'butt' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','butt','lift','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'butt' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
   for (const b of $('brands').children) b.setAttribute('aria-pressed', b.dataset.b === S.brand);
@@ -1669,7 +1681,7 @@ $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
 $('save').onclick = save;
 $('keep-x').onclick = () => { $('keep').hidden = true; };
 $('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch, autobody: S.autobody}; for (const f of faces) { f.s = pick(S); f.on = true; } warpStrokes = []; warpGrid.fill(0); uploadWarp(); paintMasks(); sync(); thumbs(); describe(); };
-for (const k of ['str','grain','warm','bri','flash','waist','chest','hip','butt','arm','leg','tall','shoulder','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
+for (const k of ['str','grain','warm','bri','flash','waist','chest','hip','butt','lift','arm','leg','tall','shoulder','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
 for (const k of FACE) if (k !== 'pal' && k !== 'mk') $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = +e.target.value; sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };
