@@ -221,8 +221,9 @@ const ZH = {
   'Loading body detection…':'正在载入身体识别…', 'Looking for bodies…':'正在寻找身体…',
   'Body detection could not load. Untick and tick the box to try again.':'身体识别载入失败。取消勾选再重新勾选即可重试。',
   'No body found in this photo.':'这张照片里没有找到身体。', 'Found 1 body.':'找到 1 个人体。', 'Found {n} bodies.':'找到 {n} 个人体。',
-  'Found 1 body (side view – silhouette reshape active).':'找到 1 个人体（侧身 – 轮廓塑形已启用）。',
-  'Found {n} bodies (side views – silhouette reshape active).':'找到 {n} 个人体（侧身 – 轮廓塑形已启用）。',
+  'Found 1 body (side view – mask silhouette active).':'找到 1 个人体（侧身 – 蒙版轮廓塑形已启用）。',
+  'Found {n} bodies (side views – mask silhouette active).':'找到 {n} 个人体（侧身 – 蒙版轮廓塑形已启用）。',
+  'Found {n} bodies ({s} side-on – mask silhouette on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 蒙版轮廓塑形已启用）。',
   'Found {n} bodies ({s} side-on – silhouette mode on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 轮廓塑形已启用）。',
   'Found {n} bodies (side views – auto reshape reduced).':'找到 {n} 个人体（侧身 – 自动塑形已减弱）。',
   'Found {n} bodies ({s} side-on – auto reshape reduced on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 自动塑形已减弱）。',
@@ -447,7 +448,7 @@ in vec2 p; out vec2 v; void main(){ v = p*.5+.5; gl_Position = vec4(p,0,1); }`;
 const FS = `#version 300 es
 precision highp float;
 in vec2 v; out vec4 o;
-uniform sampler2D img, glow, mA, mB, mC, tWarp;   // mA: lips, blush, lids   mB: skin, eyes, lines   mC: contour, under-eye glow, body skin
+uniform sampler2D img, glow, mA, mB, mC, tWarp, person;   // mA: lips, blush, lids   mB: skin, eyes, lines   mC: contour, under-eye glow, body skin   person: body segmentation for side-view reshape
 uniform float on, warpOn, bodyOn;         // the arrays below hold one entry for each face
 uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
 uniform vec4 BP[24], BS1[4], BS2[4];      // body landmarks (4 bodies x 6 vec4) and body sliders
@@ -509,39 +510,49 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     sd = normalize(sd - ax * dot(sd, ax));
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
-    // ---- Waist (local ellipse around mid-torso) ----
-    // On side views, bias the center slightly forward so we hit the tummy.
+    // ---- Waist ----
     if (s1.x > 0.) {
-      vec2 wc = mix(shMid, hpMid, sideOn ? 0.50 : 0.55);
-      if (sideOn) wc += sd * bodyW * 0.10;
-      vec2 d = p - wc;
-      float u = dot(d, sd), vax = dot(d, ax);
-      float rx = bodyW * (sideOn ? 0.48 : 0.44);
-      float ry = torH * (sideOn ? 0.20 : 0.24);
-      float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
-      if (q2 < 1.) {
-        float k = 1. - q2;
-        float fall = k * k * k;
-        float strength = sideOn ? 0.22 : 0.13;
-        float away = smoothstep(0., bodyW * .05, abs(u));
-        disp += sd * (sign(u) * s1.x * strength * bodyW * fall * away);
+      if (sideOn) {
+        // Mask-edge pull: only move pixels that sit on the body outline in the waist band
+        vec2 wc = mix(shMid, hpMid, 0.50);
+        vec2 d = p - wc;
+        float u = dot(d, sd), vax = dot(d, ax);
+        if (abs(vax) < torH * 0.22 && abs(u) < bodyW * 0.7) {
+          float mHere = texture(person, uv).r;
+          vec2 outUv = (p + sd * sign(u) * 10.0) / res;
+          float mOut = texture(person, outUv).r;
+          float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
+          float band = 1.0 - smoothstep(torH * 0.10, torH * 0.22, abs(vax));
+          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * edge * band);
+        }
+      } else {
+        vec2 wc = mix(shMid, hpMid, 0.55);
+        vec2 d = p - wc;
+        float u = dot(d, sd), vax = dot(d, ax);
+        float rx = bodyW * 0.44, ry = torH * 0.24;
+        float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
+        if (q2 < 1.) {
+          float k = 1. - q2;
+          float fall = k * k * k;
+          float away = smoothstep(0., bodyW * .05, abs(u));
+          disp += sd * (sign(u) * s1.x * 0.13 * bodyW * fall * away);
+        }
       }
     }
 
     // ---- Chest / Breast ----
     if (abs(s1.y) > 0.) {
       if (sideOn) {
-        // Silhouette mode: stronger, front-biased pull on the upper torso
         vec2 cc = mix(shMid, hpMid, 0.30);
-        cc += sd * bodyW * 0.14;
         vec2 d = p - cc;
         float u = dot(d, sd), vax = dot(d, ax);
-        float rx = bodyW * .50, ry = torH * .18;
-        float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
-        if (q2 < 1.) {
-          float k = 1. - q2;
-          float fall = k * k * k;
-          disp += sd * (sign(u) * s1.y * 0.18 * bodyW * fall);
+        if (abs(vax) < torH * 0.18 && abs(u) < bodyW * 0.65) {
+          float mHere = texture(person, uv).r;
+          vec2 outUv = (p + sd * sign(u) * 10.0) / res;
+          float mOut = texture(person, outUv).r;
+          float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
+          float band = 1.0 - smoothstep(torH * 0.08, torH * 0.18, abs(vax));
+          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * edge * band);
         }
       } else if (shW > torH * .25) {
         float cr = bodyW * .22;
@@ -562,16 +573,16 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Hips / Butt ----
     if (abs(s1.z) > 0.) {
       if (sideOn) {
-        // Silhouette mode: tighter radius so nearby hands/arms are less likely to be pulled
-        vec2 hc = mix(shMid, hpMid, 0.84);
+        vec2 hc = mix(shMid, hpMid, 0.82);
         vec2 d = p - hc;
         float u = dot(d, sd), vax = dot(d, ax);
-        float rx = bodyW * .48, ry = torH * .18;
-        float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
-        if (q2 < 1.) {
-          float k = 1. - q2;
-          float fall = k * k * k;
-          disp += sd * (sign(u) * s1.z * 0.16 * bodyW * fall);
+        if (abs(vax) < torH * 0.20 && abs(u) < bodyW * 0.65) {
+          float mHere = texture(person, uv).r;
+          vec2 outUv = (p + sd * sign(u) * 10.0) / res;
+          float mOut = texture(person, outUv).r;
+          float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
+          float band = 1.0 - smoothstep(torH * 0.08, torH * 0.20, abs(vax));
+          disp += sd * (sign(u) * s1.z * 0.22 * bodyW * edge * band);
         }
       } else if (hpW > torH * .22) {
         float hr = bodyW * .32;
@@ -851,7 +862,7 @@ void main(){ vec3 c=vec3(0); vec2 px=(v-.5)*asp*2.;
 /* ---------- WebGL ---------- */
 const glc = document.createElement('canvas');
 const gl = glc.getContext('webgl2', {alpha:false, antialias:false});
-let film, scene, tImg, tGlow, tA, tB, tC, tWarp;
+let film, scene, tImg, tGlow, tA, tB, tC, tWarp, tPerson;
 const WARP_N = 256, warpGrid = new Float32Array(WARP_N * WARP_N * 4);
 let warpStrokes = [];
 function uploadWarp() {
@@ -882,8 +893,8 @@ function initGL() {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   film = program(FS); scene = program(SCENE);
   gl.useProgram(film.p); gl.uniform1i(gl.getUniformLocation(film.p, 'glow'), 1);
-  tImg = gl.createTexture(); tGlow = gl.createTexture(); tA = gl.createTexture(); tB = gl.createTexture(); tC = gl.createTexture(); tWarp = gl.createTexture();
-  gl.uniform1i(gl.getUniformLocation(film.p, 'mA'), 2); gl.uniform1i(gl.getUniformLocation(film.p, 'mB'), 3); gl.uniform1i(gl.getUniformLocation(film.p, 'mC'), 4); gl.uniform1i(gl.getUniformLocation(film.p, 'tWarp'), 5);
+  tImg = gl.createTexture(); tGlow = gl.createTexture(); tA = gl.createTexture(); tB = gl.createTexture(); tC = gl.createTexture(); tWarp = gl.createTexture(); tPerson = gl.createTexture();
+  gl.uniform1i(gl.getUniformLocation(film.p, 'mA'), 2); gl.uniform1i(gl.getUniformLocation(film.p, 'mB'), 3); gl.uniform1i(gl.getUniformLocation(film.p, 'mC'), 4); gl.uniform1i(gl.getUniformLocation(film.p, 'tWarp'), 5); gl.uniform1i(gl.getUniformLocation(film.p, 'person'), 6);
   uploadWarp();
 }
 function upload(unit, tex, source) {
@@ -1240,22 +1251,27 @@ async function getSegm() {
     {baseOptions: {modelAssetBuffer: model, delegate: 'CPU'}, runningMode: 'IMAGE', outputConfidenceMasks: true, outputCategoryMask: false});
 }
 async function findBody() {
-  const no = photoNo; if (!S.body || !S.touch || !faces.length || body) return;
+  const no = photoNo;
+  const needForReshape = S.autobody && poses.some(p => p.sideView);
+  if ((!S.body && !needForReshape) || !S.touch || !faces.length || body) return;
   try {
     segm ||= await (segLoading ||= getSegm().finally(() => segLoading = null));
     if (no !== photoNo) return;
     const W = src.width, H = src.height, k = Math.min(1, 1024/Math.max(W, H)), out = document.createElement('canvas'); out.width = Math.round(W*k); out.height = Math.round(H*k);
     const x = out.getContext('2d'); x.globalCompositeOperation = 'lighten';
-    for (const f of faces) {                                                    // look at the area a person of this size could fill
+    for (const f of faces) {
       const x0 = clamp(f.cx-7*f.w, 0, W), x1 = clamp(f.cx+7*f.w, 0, W), y0 = clamp(f.cy-5*f.w, 0, H), y1 = clamp(f.cy+13*f.w, 0, H), w = x1-x0, h = y1-y0, z = Math.min(1, 512/Math.max(w, h));
       const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(w*z)); c.height = Math.max(8, Math.round(h*z)); c.getContext('2d').drawImage(src, x0, y0, w, h, 0, 0, c.width, c.height);
       const res = segm.segment(c), m = res.confidenceMasks[2], d = m.getAsFloat32Array(), img = new ImageData(m.width, m.height);
-      for (let i = 0; i < d.length; i++) { img.data[i*4+2] = 255; img.data[i*4+3] = 255*clamp((d[i]-.35)/.4, 0, 1); }
+      for (let i = 0; i < d.length; i++) { img.data[i*4] = 255*clamp((d[i]-.25)/.45, 0, 1); img.data[i*4+2] = 255; img.data[i*4+3] = 255*clamp((d[i]-.35)/.4, 0, 1); }
       const t = document.createElement('canvas'); t.width = m.width; t.height = m.height; t.getContext('2d').putImageData(img, 0, 0); res.close();
       x.drawImage(t, x0*k, y0*k, w*k, h*k);
       await new Promise(r => setTimeout(r)); if (no !== photoNo) return;
     }
-    body = out; paintMasks(); draw();
+    body = out;
+    // Always upload the person mask for side-view reshape (red channel). Makeup still only uses blue when the checkbox is on.
+    upload(6, tPerson, body);
+    paintMasks(); draw();
   } catch (e) { console.error(e); }
 }
 function startFaces() { if (S.touch && !faces.done) job = findFaces().then(findBody); else if (S.touch) job = Promise.resolve(job).then(findBody); }
@@ -1274,8 +1290,8 @@ function bodyNote() {
   const n = poses.length;
   if (!n) return T('No body found in this photo.');
   const sides = poses.filter(p => p.sideView).length;
-  if (sides === n) return n === 1 ? T('Found 1 body (side view – silhouette reshape active).') : tf('Found {n} bodies (side views – silhouette reshape active).', {n});
-  if (sides) return tf('Found {n} bodies ({s} side-on – silhouette mode on those).', {n, s: sides});
+  if (sides === n) return n === 1 ? T('Found 1 body (side view – mask silhouette active).') : tf('Found {n} bodies (side views – mask silhouette active).', {n});
+  if (sides) return tf('Found {n} bodies ({s} side-on – mask silhouette on those).', {n, s: sides});
   return n === 1 ? T('Found 1 body.') : tf('Found {n} bodies.', {n});
 }
 async function findPoses() {
@@ -1304,6 +1320,7 @@ async function findPoses() {
     });
     poses.done = true;
     $('bnote').textContent = bodyNote(); sync();
+    if (poses.some(p => p.sideView) && !body) findBody();
   } catch (e) { console.error(e); if (no === photoNo) $('bnote').textContent = T('Body detection could not load. Untick and tick the box to try again.'); }
 }
 function startPoses() { if (S.autobody && !poses.done) poseJob = findPoses(); }
@@ -1348,6 +1365,7 @@ function sync() {
 }
 function loaded() {
   photoNo++; faces = []; cur = 0; body = null; poses = []; warpStrokes = []; warpGrid.fill(0); uploadWarp();
+  const blank = document.createElement('canvas'); blank.width = blank.height = 2; upload(6, tPerson, blank);
   $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : T('Finds each face, then adds makeup and gentle retouching.');
   $('bnote').textContent = S.autobody ? '' : T('Finds shoulders, waist, chest, hips, arms and legs automatically.');
   analyse(); paintMasks(); upload(0, tImg, src); upload(1, tGlow, info.glow);
