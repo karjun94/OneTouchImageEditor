@@ -488,6 +488,21 @@ vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt, float fadeA, float fade
   float wB = fadeB > 0.5 ? (1.0 - smoothstep(0.84, 1.0, t)) : clamp((1. + hand - t) / (2. * hand), 0., 1.);
   return perp * (sign(dot(p - closest, perp)) * amp * edge * wA * wB);
 }
+float nearFade(float x, float w) {
+  float t = clamp(x / max(w, 1.), 0., 1.);
+  return t < 0.75 ? 1.125 * t : t * t * (3. - 2. * t);
+}
+vec2 limbChain(vec2 p, vec2 a, vec2 b, vec2 c, float rU, float rF, float amt, float handPx) {
+  vec2 u = slimSeg(p, a, b, rU, amt, 1., 0., handPx);
+  vec2 f = slimSeg(p, b, c, rF, amt, 0., 1., handPx);
+  if (b.x < -1e4 || c.x < -1e4) return u + f;
+  float sU = dot(p - a, normalize(b - a));
+  float sF = dot(p - b, normalize(c - b));
+  float inner = smoothstep(0., handPx, min(length(b - a) - sU, sF));
+  float ws = 8.8 * amt * max(rU, rF) * 0.22;
+  float dU = boneDist(p, a, b), dF = boneDist(p, b, c);
+  return u * mix(1., nearFade(dF - dU, ws), inner) + f * mix(1., nearFade(dU - dF, ws), inner);
+}
 float boneDist(vec2 p, vec2 a, vec2 b) {
   if (a.x < -1e4 || b.x < -1e4) return 1e6;
   vec2 ab = b - a; float len = length(ab);
@@ -714,16 +729,16 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float armRf = max(fLen * 0.26, 9.);
       float armAmt = s1.w;
       float handA = max(armRu, armRf);
-      vec2 aL = slimSeg(p, shL, elL, armRu, armAmt, 1., 0., handA) + slimSeg(p, elL, wrL, armRf, armAmt, 0., 1., handA);
+      vec2 aL = limbChain(p, shL, elL, wrL, armRu, armRf, armAmt, handA);
       uLen = (shR.x > -1e4 && elR.x > -1e4) ? length(elR - shR) : bodyW * 0.4;
       fLen = (elR.x > -1e4 && wrR.x > -1e4) ? length(wrR - elR) : uLen * 0.8;
-      armRu = max(uLen * 0.28, 10.);
-      armRf = max(fLen * 0.26, 9.);
-      vec2 aR = slimSeg(p, shR, elR, armRu, armAmt, 1., 0., handA) + slimSeg(p, elR, wrR, armRf, armAmt, 0., 1., handA);
+      float armRuR = max(uLen * 0.28, 10.);
+      float armRfR = max(fLen * 0.26, 9.);
+      vec2 aR = limbChain(p, shR, elR, wrR, armRuR, armRfR, armAmt, max(handA, max(armRuR, armRfR)));
       float dL = min(boneDist(p, shL, elL), boneDist(p, elL, wrL));
       float dR = min(boneDist(p, shR, elR), boneDist(p, elR, wrR));
-      float w = 8.8 * armAmt * armRu * 0.22;
-      limbs += aL * smoothstep(0., w, dR - dL) + aR * smoothstep(0., w, dL - dR);
+      float w = 8.8 * armAmt * max(armRu, armRuR) * 0.22;
+      limbs += aL * nearFade(dR - dL, w) + aR * nearFade(dL - dR, w);
     }
 
     // ---- Legs: outer edge of each segment, sized from that segment ----
@@ -732,17 +747,15 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float cfLenL = (knL.x > -1e4 && anL.x > -1e4) ? length(anL - knL) : thLenL * 0.8;
       float thRuL = max(thLenL * 0.32, 14.), cfRuL = max(cfLenL * 0.26, 11.);
       float handL = max(thRuL, cfRuL);
-      vec2 legLv = slimSeg(p, hpL, knL, thRuL, s2.x, 1., 0., handL)
-                + slimSeg(p, knL, anL, cfRuL, s2.x, 0., 1., handL);
+      vec2 legLv = limbChain(p, hpL, knL, anL, thRuL, cfRuL, s2.x, handL);
       float thLenR = (hpR.x > -1e4 && knR.x > -1e4) ? length(knR - hpR) : bodyW * 0.6;
       float cfLenR = (knR.x > -1e4 && anR.x > -1e4) ? length(anR - knR) : thLenR * 0.8;
       float thRuR = max(thLenR * 0.32, 14.), cfRuR = max(cfLenR * 0.26, 11.);
-      vec2 legRv = slimSeg(p, hpR, knR, thRuR, s2.x, 1., 0., handL)
-                + slimSeg(p, knR, anR, cfRuR, s2.x, 0., 1., handL);
+      vec2 legRv = limbChain(p, hpR, knR, anR, thRuR, cfRuR, s2.x, max(handL, max(thRuR, cfRuR)));
       float dL = min(boneDist(p, hpL, knL), boneDist(p, knL, anL));
       float dR = min(boneDist(p, hpR, knR), boneDist(p, knR, anR));
-      float w = 8.8 * s2.x * thRuL * 0.22;
-      limbs += legLv * smoothstep(0., w, dR - dL) + legRv * smoothstep(0., w, dL - dR);
+      float w = 8.8 * s2.x * max(thRuL, thRuR) * 0.22;
+      limbs += legLv * nearFade(dR - dL, w) + legRv * nearFade(dL - dR, w);
     }
 
     // ---- Longer legs (vertical stretch along torso axis, only when both ankles exist) ----
