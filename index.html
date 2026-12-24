@@ -475,18 +475,18 @@ vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt, float fadeA, float fade
   vec2 ab = b - a; float len = length(ab);
   if (len < 6. || a.x < -1e4 || b.x < -1e4) return vec2(0.);
   vec2 dir = ab / len, perp = vec2(-dir.y, dir.x);
-  float t = clamp(dot(p - a, dir) / len, 0., 1.);
-  vec2 closest = a + ab * t;
-  vec2 d = p - closest; float dist = length(d);
+  float t = dot(p - a, dir) / len;                 // unclamped: no round cap past the joint
+  vec2 closest = a + dir * (t * len);
+  float dist = length(p - closest);
   if (dist >= r) return vec2(0.);
-  // 2.2 keeps the squeeze above 0.3. Peak is low enough that the ramp still fits in r.
   float amp = amt * r * 0.22;
   float halfW = max(r * 0.22, amp * 2.2);
   float mid = clamp(r * 0.50, halfW, r - halfW);
   float edge = smoothstep(mid - halfW, mid, dist) * (1.0 - smoothstep(mid, mid + halfW, dist));
-  // Fade only at a free end. A shared joint (fade 0) keeps full width so the limb does not kink.
-  float end = mix(1.0, smoothstep(0., 0.16, t), fadeA) * mix(1.0, 1.0 - smoothstep(0.84, 1.0, t), fadeB);
-  return perp * (sign(dot(d, perp)) * amp * edge * end);
+  // Free end fades outside the segment. Shared end hands over so the two weights sum to 1.
+  float wA = fadeA > 0.5 ? smoothstep(-0.16, 0., t) : clamp(t + 0.5, 0., 1.);
+  float wB = fadeB > 0.5 ? (1.0 - smoothstep(1.0, 1.16, t)) : clamp(1.5 - t, 0., 1.);
+  return perp * (sign(dot(p - closest, perp)) * amp * edge * wA * wB);
 }
 vec2 reshapeBodies(vec2 uv, vec2 res) {
   vec2 p = uv * res, disp = vec2(0.);
@@ -516,11 +516,11 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     float limbExcl = 0.;
     if (shL.x > -1e4 && elL.x > -1e4) {
       vec2 ab = elL - shL; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
-      float r = max(len * 0.48, 18.);
+      float r = max(len * 0.32, 14.);
       float t = clamp(dot(p - shL, ab) / ab2, 0., 1.);
       limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.25, r, length(p - (shL + ab * t))));
       // extra cut around the shoulder so the chest band stops at the arm
-      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.3, r * 0.9, length(p - shL)));
+      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.2, r * 0.6, length(p - shL)));
     }
     if (elL.x > -1e4 && wrL.x > -1e4) {
       vec2 ab = wrL - elL; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
@@ -530,10 +530,10 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     }
     if (shR.x > -1e4 && elR.x > -1e4) {
       vec2 ab = elR - shR; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
-      float r = max(len * 0.48, 18.);
+      float r = max(len * 0.32, 14.);
       float t = clamp(dot(p - shR, ab) / ab2, 0., 1.);
       limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.25, r, length(p - (shR + ab * t))));
-      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.3, r * 0.9, length(p - shR)));
+      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.2, r * 0.6, length(p - shR)));
     }
     if (elR.x > -1e4 && wrR.x > -1e4) {
       vec2 ab = wrR - elR; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
@@ -611,16 +611,20 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         }
       }
       if (sideMix < 0.99 && shW > torH * .25) {
-        float cr = bodyW * .28;
-        for (int s = 0; s < 2; s++) {
-          vec2 side = s == 0 ? shL : shR;
-          if (side.x < -1e4) continue;
-          vec2 c = mix(shMid, side, .48) + ax * (torH * .24);
-          vec2 d = p - c; float r2 = dot(d, d) / (cr * cr);
-          if (r2 < 1.) {
-            float k = 1. - r2;
-            torso -= d * (s1.y * .24 * k * k * k * limbKeep * (1.0 - sideMix));
-          }
+        vec2 c = mix(shMid, hpMid, 0.28);
+        vec2 d = p - c;
+        float fu = dot(d, sd), fv = dot(d, ax);
+        float rx = bodyW * 0.70, ry = torH * 0.28;
+        float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
+        float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
+        if (band > 0. && edgeF > 0.) {
+          float mHere = textureLod(person, uv, 0.).r;
+          float mOut = textureLod(person, (p + sd * sign(fu) * probe) / res, 0.).r;
+          float sil = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
+          float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
+          float amp = -s1.y * 0.22 * bodyW * max(sil * 0.7, outer * 0.75);
+          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 2.2), abs(fu));
+          torso += sd * (sign(fu) * amp * band * edgeF * axis * (1.0 - sideMix));
         }
       }
     }
@@ -705,7 +709,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float fLen = (elL.x > -1e4 && wrL.x > -1e4) ? length(wrL - elL) : uLen * 0.8;
       float armRu = max(uLen * 0.28, 10.);
       float armRf = max(fLen * 0.26, 9.);
-      float armAmt = s1.w * 1.15;
+      float armAmt = s1.w;
       limbs += slimSeg(p, shL, elL, armRu, armAmt, 1., 0.) + slimSeg(p, elL, wrL, armRf, armAmt, 0., 1.);
       uLen = (shR.x > -1e4 && elR.x > -1e4) ? length(elR - shR) : bodyW * 0.4;
       fLen = (elR.x > -1e4 && wrR.x > -1e4) ? length(wrR - elR) : uLen * 0.8;
@@ -766,8 +770,11 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     float armProx = 0.;
     {
       vec2 dT = p - mix(shMid, hpMid, .5);
-      float uT = abs(dot(dT, sd)), vT = abs(dot(dT, ax));
-      float box = (1. - smoothstep(bodyW * .65, bodyW * 1.35, uT)) * (1. - smoothstep(torH * 1.05, torH * 1.30, vT));
+      float uT = abs(dot(dT, sd));
+      float vUp = max(-dot(dT, ax), 0.), vDn = max(dot(dT, ax), 0.);
+      float box = (1. - smoothstep(bodyW * .65, bodyW * 1.35, uT))
+                * (1. - smoothstep(torH * .45, torH * .70, vUp))
+                * (1. - smoothstep(torH * 1.05, torH * 1.30, vDn));
       bodyMask = max(bodyMask, box);
       float limbR = bodyW * .28;
       if (shL.x > -1e4 && elL.x > -1e4) { float d = length(p - mix(shL, elL, .5)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d)); }
