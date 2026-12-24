@@ -158,7 +158,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <label class="tick"><input type="checkbox" id="autobody">Auto body reshape</label>
     <p id="bnote" role="status">Finds shoulders, waist, chest, hips, arms and legs automatically.</p>
     <div id="bt" hidden>
-      <label>Slim waist<output id="o-waist"></output><small class="tip">Narrows the tummy. On side views it stays on the tummy only; the butt is the Hips slider.</small><input type="range" id="waist" min="0" max="120"></label>
+      <label>Slim waist<output id="o-waist"></output><small class="tip">Slims the tummy. Frontal covers the full belly; side view stays on the tummy only.</small><input type="range" id="waist" min="0" max="120"></label>
       <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances fullness.</small><input type="range" id="chest" min="-60" max="60"></label>
       <label>Hips / Butt<output id="o-hip"></output><small class="tip">Left narrows, right enhances. On side views this is the butt only, separate from the tummy.</small><input type="range" id="hip" min="-60" max="60"></label>
       <label>Slim arms<output id="o-arm"></output><small class="tip">Slims the upper arms and forearms.</small><input type="range" id="arm" min="0" max="120"></label>
@@ -213,7 +213,7 @@ const ZH = {
   'Straighten smile':'拉平微笑', 'Lifts the mouth corners on frontal faces so a slight frown looks more even.':'在正面人像上抬起嘴角，让轻微的下拉看起来更平整。',
   'Reshape body & photo (brush)':'身体与画面塑形（画笔）', 'Drag directly on the photo to fine-tune any area. Turn off to press and hold for original.':'直接在照片上拖动微调任意部位。关闭后可按住照片看原图。',
   'Auto body reshape':'自动身材塑形', 'Finds shoulders, waist, chest, hips, arms and legs automatically.':'自动识别肩部、腰部、胸部、臀部、手臂和腿部。',
-  'Slim waist':'瘦腰', 'Narrows the tummy. On side views it stays on the tummy only; the butt is the Hips slider.':'收窄腹部。侧身时只作用于腹部，臀部由臀部滑杆控制。',
+  'Slim waist':'瘦腰', 'Slims the tummy. Frontal covers the full belly; side view stays on the tummy only.':'缩小肚腩。正面覆盖整个腹部，侧身只作用于腹部。',
   'Left narrows, right enhances. On side views this is the butt only, separate from the tummy.':'向左收窄，向右增强。侧身时只作用于臀部，与腹部分开。',
   'Chest / Breast':'胸部', 'Left reduces, right enhances fullness.':'向左收小，向右更丰满。',
   'Hips / Butt':'臀部 / 胯部', 'Left narrows the hips, right enhances curves.':'向左收窄胯部，向右更显曲线。',
@@ -558,18 +558,17 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     }
     float limbKeep = 1.0 - limbExcl;
 
-    // Side view: tummy and butt are separate bands that do not overlap.
-    // Frontal view keeps its own tummy (waist) path below.
+    // Side view: tummy is large but stops before the butt. Frontal tummy covers the full belly.
     float chestH = torH * 0.36;
-    float tummyH = torH * 0.28;   // side-view tummy only
-    float buttH  = torH * 0.34;   // side-view butt only, below the tummy
+    float tummyH = torH * 0.42;   // larger tummy band on side view
+    float buttH  = torH * 0.34;
     float reach  = bodyW * 1.15;
 
     // ---- Waist ----
     if (s1.x > 0.) {
       if (sideOn) {
         // Tummy only — sits above the hip, does not reach the butt
-        vec2 wc = mix(shMid, hpMid, 0.52);
+        vec2 wc = mix(shMid, hpMid, 0.55);
         vec2 d = p - wc;
         float u = dot(d, sd), vax = dot(d, ax);
         if (abs(vax) < tummyH && abs(u) < reach) {
@@ -582,16 +581,17 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge * band, geo * 0.65) * limbKeep);
         }
       } else {
-        vec2 wc = mix(shMid, hpMid, 0.55);
+        // Frontal: cover the full tummy (肚腩), from below the chest to above the hips
+        vec2 wc = mix(shMid, hpMid, 0.58);
         vec2 d = p - wc;
         float u = dot(d, sd), vax = dot(d, ax);
-        float rx = bodyW * 0.55, ry = torH * 0.32;
+        float rx = bodyW * 0.72, ry = torH * 0.42;
         float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
         if (q2 < 1.) {
           float k = 1. - q2;
           float fall = k * k * k;
-          float away = smoothstep(0., bodyW * .05, abs(u));
-          disp += sd * (sign(u) * s1.x * 0.13 * bodyW * fall * away * limbKeep);
+          float away = smoothstep(0., bodyW * .04, abs(u));
+          disp += sd * (sign(u) * s1.x * 0.18 * bodyW * fall * away * limbKeep);
         }
       }
     }
