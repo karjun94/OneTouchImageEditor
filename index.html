@@ -42,6 +42,10 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .tip{grid-column:1/-1;margin:0;font-size:14px;line-height:1.3;font-weight:400;color:var(--soft)}
 #bub{position:fixed;z-index:20;transform:translate(-50%,-100%);padding:2px 11px;border-radius:13px;background:var(--ink);color:var(--bg);font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
 #bub[hidden]{display:none}
+#keep-x{background:#fff;color:#111;border-color:#fff;min-width:180px;min-height:50px}
+#keep{position:fixed;inset:0;z-index:30;background:#111;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:16px;justify-items:center;align-items:center;color:#fff}
+#keep[hidden]{display:none}#keep p{margin:0;text-align:center}
+#keep img{max-width:100%;max-height:100%;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
 #acts{display:flex;gap:16px}#lang{min-height:44px;padding:0 14px;font-weight:500}
 select{height:46px;border:1.5px solid var(--line);border-radius:4px;background:var(--bg);padding:0 10px;font-size:16px}
 label[hidden]{display:none}
@@ -169,6 +173,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     </div>
   </div>
 </section>
+<div id="keep" hidden><p></p><img alt=""><button class="btn" id="keep-x">Close</button></div>
 <nav id="tabs" aria-label="Controls"><button data-tab="looks">Looks</button><button data-tab="adjust">Adjust</button><button data-tab="faces">Faces</button></nav>
 <div id="bub" hidden aria-hidden="true"></div>
 <footer><p>Your photo is processed on this device and never uploaded. Saved copies leave out the camera and location data stored in the original. The camera brand names say which maker's style a look imitates; the looks are our own versions, not official profiles, and this site is not connected to those companies.</p></footer>
@@ -178,7 +183,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
 const $ = id => document.getElementById(id);
 /* ---------- Mandarin. English text is the key; anything missing here stays in English. ---------- */
 const ZH = {
-  'One click film':'一键胶片', 'Choose photo':'选择照片', 'Save photo':'保存照片', 'Saving…':'正在保存…', 'Photo file':'照片文件',
+  'One click film':'一键胶片', 'Choose photo':'选择照片', 'Save photo':'保存照片', 'Saving…':'正在保存…', 'Tap to save':'点按保存', 'The photo is ready. Tap the button once more to save it.':'照片已准备好，再点一次按钮即可保存。', 'Saved or shared {name}, {w} × {h} pixels.':'已保存或分享 {name}，{w} × {h} 像素。', 'Press and hold the photo, then choose Save to Photos or Save image.':'长按照片，然后选择“存储到照片”或“保存图片”。', 'Close':'关闭', 'Photo file':'照片文件',
   'Your photo with the film look applied':'套用胶片滤镜后的照片', 'Film looks':'胶片滤镜', 'Show looks from':'按品牌筛选', 'Faces':'人像', 'Controls':'功能',
   'Looks':'滤镜', 'Adjust':'调整', 'Makeup for':'妆容对象', 'Women':'女士', 'Men':'男士',
   'Strength':'滤镜强度', 'Grain':'颗粒', 'Warmth':'色温', 'Brightness':'亮度', 'Flash':'闪光灯', 'Frame':'相框',
@@ -1304,7 +1309,9 @@ async function findPoses() {
 function startPoses() { if (S.autobody && !poses.done) poseJob = findPoses(); }
 
 let raw = 0, queued = 0;
-function draw() { if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (info) compose($('view'), lookNow(), 1500, {frame: frameNow(), raw}); }); }
+let ready = null;                                                               // a finished photo waiting for one more tap (phones)
+function draw() { if (ready) { ready = null; $('save').disabled || ($('save').textContent = T('Save photo')); }   // the picture changed, so that copy is stale
+  if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (info) compose($('view'), lookNow(), 1500, {frame: frameNow(), raw}); }); }
 function thumbs() {
   for (const b of $('looks').children) {
     const L = LOOKS.find(l => l.id === (b.dataset.id === 'auto' ? info.pick[0] : b.dataset.id));
@@ -1383,7 +1390,25 @@ async function openFile(f) {
     say(type === 'image/heic' ? 'This browser cannot open HEIC photos. Export it as JPEG, or open this page in Safari.' : 'That file could not be opened as a photo. Try a JPEG, PNG or WebP.');
   } finally { URL.revokeObjectURL(url); }
 }
+// On a phone a plain download lands in a Files folder, or nowhere in some in-app browsers. The share sheet has Save Image, which
+// puts the photo in the gallery. Browsers only open it straight after a tap, so if rendering took too long the copy is kept and
+// the next tap opens the sheet at once.
+const phone = () => matchMedia('(pointer: coarse)').matches;
+async function share(r) {
+  const b = $('save');
+  try { await navigator.share({files: [r.file]}); ready = null; b.textContent = T('Save photo'); say(tf('Saved or shared {name}, {w} × {h} pixels.', r)); }
+  catch (e) {
+    if (e?.name === 'AbortError') { ready = r; b.textContent = T('Tap to save'); say('Save cancelled.'); }
+    else if (e?.name === 'NotAllowedError') { ready = r; b.textContent = T('Tap to save'); say('The photo is ready. Tap the button once more to save it.'); }
+    else { console.error(e); ready = null; b.textContent = T('Save photo'); showKeep(r); }
+  }
+}
+function showKeep(r) {                                                            // last resort: show the finished photo to press and hold
+  const k = $('keep'), i = k.querySelector('img'); URL.revokeObjectURL(i.src); i.src = URL.createObjectURL(r.file); i.alt = r.name;
+  k.querySelector('p').textContent = T('Press and hold the photo, then choose Save to Photos or Save image.'); $('keep-x').textContent = T('Close'); k.hidden = false; say('Press and hold the photo, then choose Save to Photos or Save image.');
+}
 async function save() {
+  if (ready) return share(ready);
   const b = $('save'); b.disabled = true; b.textContent = T('Saving…');
   try {
     await Promise.all([job, poseJob]);                                           // never save before the faces and bodies are done
@@ -1396,13 +1421,17 @@ async function save() {
       const d = await window.claude.use('downloads');
       if (!d) { say('Saving is not available in this view. Open the page on claude.ai while signed in.'); return; }
       await d.save({filename: name, data: blob});
+    } else if (phone()) {
+      const got = {file: new File([blob], name, {type: 'image/jpeg'}), name, w, h};
+      if (navigator.canShare?.({files: [got.file]})) await share(got); else showKeep(got);
+      return;
     } else {
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
     }
     say(tf('Sent {name} to your downloads, {w} × {h} pixels.', {name, w, h}));
   } catch (e) { console.error(e); say(e?.code === 'declined' ? 'Save cancelled.' : e?.code === 'host_unavailable' ? 'This app cannot save files. Open the page in a browser instead.' : 'The photo was not saved. Press Save photo to try again.'); }
-  finally { b.disabled = false; b.textContent = T('Save photo'); draw(); }
+  finally { const r = ready; b.disabled = false; draw(); ready = r; b.textContent = T(r ? 'Tap to save' : 'Save photo'); }
 }
 
 /* ---------- Page ---------- */
@@ -1417,6 +1446,7 @@ $('looks').onclick = e => { const b = e.target.closest('button'); if (!b || !inf
 $('open').onclick = () => $('file').click();
 $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
 $('save').onclick = save;
+$('keep-x').onclick = () => { $('keep').hidden = true; };
 $('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch, autobody: S.autobody}; for (const f of faces) { f.s = pick(S); f.on = true; } warpStrokes = []; warpGrid.fill(0); uploadWarp(); paintMasks(); sync(); thumbs(); describe(); };
 for (const k of ['str','grain','warm','bri','flash','waist','chest','hip','arm','leg','tall','shoulder','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
@@ -1441,7 +1471,7 @@ function labels() {
   for (const [n, t] of fixed) n.nodeValue = T(t);
   for (const [e, t] of fixedAttr) e.setAttribute('aria-label', T(t));
   $('lang').textContent = lang === 'zh' ? 'English' : '中文'; $('lang').lang = lang === 'zh' ? 'en' : 'zh-Hans';
-  if (!$('save').disabled) $('save').textContent = T('Save photo');
+  if (!$('save').disabled) $('save').textContent = T(ready ? 'Tap to save' : 'Save photo');
   SHOWN.forEach((l, n) => { const b = $('looks').children[n]; b.children[1].textContent = T(l.brand || (l.plain ? 'No filter' : 'For this photo')); b.children[2].textContent = T(l.name); });
   for (const b of $('brands').children) b.textContent = T(b.dataset.b);
   for (const b of $('mg').children) b.textContent = T(b.dataset.g);
