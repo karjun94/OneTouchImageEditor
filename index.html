@@ -1118,7 +1118,23 @@ const mix = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t], dist = (a, b)
 // Reads a file while showing progress. The library then gets the wasm from the browser's cache.
 // Some networks freeze a download partway, so after 4 seconds of silence it starts again on a new connection.
 const got = {};
+// The models are kept in the browser's own storage (Cache Storage), which holds large files more reliably than the normal
+// browser cache, above all on phones. A stored copy is used after a quick check that the server's file has not changed; when
+// the server cannot be reached the stored copy is used as it is.
 async function pull(url, quiet) {
+  let store = null, hit;
+  if (/\.(task|tflite)$/.test(url)) try { store = await caches.open('one-click-film-models'); hit = await store.match(url); } catch (e) {}
+  if (hit) {
+    let same = true; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 2500);
+    try { const h = await fetch(url, {method: 'HEAD', cache: 'no-store', signal: stop.signal}), now = h.headers.get('etag') || h.headers.get('last-modified'); if (h.ok && now && now !== hit.headers.get('x-tag')) same = false; }
+    catch (e) {} finally { clearTimeout(timer); }
+    if (same) return new Uint8Array(await hit.arrayBuffer());
+  }
+  const bytes = await download(url, quiet);
+  if (store) try { await store.put(url, new Response(bytes, {headers: {'x-tag': bytes.tag, 'content-type': 'application/octet-stream'}})); } catch (e) {}
+  return bytes;
+}
+async function download(url, quiet) {
   for (let go = 1; ; go++) {
     const stop = new AbortController(); let timer;
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 4000); };
@@ -1128,7 +1144,8 @@ async function pull(url, quiet) {
       const rd = res.body.getReader(), parts = []; if (!quiet) got[url] = 0;
       for (let c; !(c = await rd.read()).done;) { alive(); parts.push(c.value); if (!quiet) got[url] += c.value.length;
         if (S.touch && !quiet) $('pnote').textContent = tf('Loading face detection, {n} of 13.2 MB. Only needed once.', {n: (Object.values(got).reduce((a, b) => a+b)/1e6).toFixed(1)}); }
-      return new Uint8Array(await new Blob(parts).arrayBuffer());
+      const bytes = new Uint8Array(await new Blob(parts).arrayBuffer()); bytes.tag = res.headers.get('etag') || res.headers.get('last-modified') || '';
+      return bytes;
     } catch (e) { if (go === 6) throw e; await new Promise(r => setTimeout(r, 300)); }
     finally { clearTimeout(timer); }
   }
