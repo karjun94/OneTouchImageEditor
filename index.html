@@ -477,10 +477,13 @@ vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt) {
   vec2 closest = a + ab * t;
   vec2 d = p - closest; float dist = length(d);
   if (dist >= r) return vec2(0.);
-  // Peaks in the outer band, reaches 0 at the boundary and at the bone. No ring.
-  float edge = smoothstep(r * 0.30, r * 0.70, dist) * (1.0 - smoothstep(r * 0.70, r, dist));
+  // Falloff widens with the amplitude so the peak slope stays under 1.
+  float amp = amt * r * 0.35;
+  float half = max(r * 0.18, amp * 1.2);
+  float mid = r * 0.55;
+  float edge = smoothstep(mid - half, mid, dist) * (1.0 - smoothstep(mid, mid + half, dist));
   float end = smoothstep(0., 0.12, t) * (1.0 - smoothstep(0.88, 1.0, t));
-  return perp * (sign(dot(d, perp)) * amt * r * 0.35 * edge * end);
+  return perp * (sign(dot(d, perp)) * amp * edge * end);
 }
 vec2 reshapeBodies(vec2 uv, vec2 res) {
   vec2 p = uv * res, disp = vec2(0.);
@@ -503,14 +506,13 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     vec2 ax = tor / torH;
     float shW = (shL.x > -1e4 && shR.x > -1e4) ? length(shR - shL) : 0.;
     float hpW = (hpL.x > -1e4 && hpR.x > -1e4) ? length(hpR - hpL) : 0.;
-    bool sideOn = SV[i] > 0.5;                      // decided once in JS
+    float sideMix = smoothstep(0.25, 0.75, SV[i]);  // 0 frontal, 1 side, blended in between
     vec2 sd;
     if (shW > torH * .32) sd = normalize(shR - shL);
     else if (hpW > torH * .28) sd = normalize(hpR - hpL);
     else sd = vec2(-ax.y, ax.x);
     sd = normalize(sd - ax * dot(sd, ax));
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
-    vec2 bd = vec2(0.);                              // this body only
 
     float limbExcl = 0.;
     if (shL.x > -1e4 && elL.x > -1e4) {
@@ -558,60 +560,58 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     float limbKeep = 1.0 - limbExcl;
     float v = dot(p - shMid, ax) / torH;
     float u = dot(p - shMid, sd);
-    float reach = bodyW * 1.20;
-    float probe = max(bodyW * 0.08, 2.0);
-
-    // Side band weight: 0 at the centre line, ramp wide enough that the map cannot fold.
-    // Side band along the torso: soft edges, no hard cut.
+    float probe = max(bodyW * 0.10, 2.0);
+    float reachW = 1.0 - smoothstep(bodyW * 0.90, bodyW * 1.40, abs(u));
+    vec2 torso = vec2(0.), limbs = vec2(0.);
 
     // ---- Tummy ----
     if (s1.x > 0.) {
-      if (sideOn) {
+      if (sideMix > 0.01) {
         float band = smoothstep(0.34, 0.42, v) * (1.0 - smoothstep(0.72, 0.82, v));
-        if (band > 0. && abs(u) < reach) {
+        if (band > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(u) * probe) / res, 0.).r;
-          float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
+          float edge = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.75, abs(u)));
-          float amp = s1.x * 0.28 * bodyW * max(edge, geo * 0.65);
-          float axis = smoothstep(0.0, max(bodyW * 0.12, amp * 1.6), abs(u));
-          bd += sd * (sign(u) * amp * axis * band * limbKeep);
+          float amp = s1.x * 0.28 * bodyW * max(edge * 0.7, geo * 0.65);
+          float axis = smoothstep(0.0, max(bodyW * 0.14, abs(amp) * 2.2), abs(u));
+          torso += sd * (sign(u) * amp * axis * band * reachW * limbKeep * sideMix);
         }
-      } else {
+      }
+      if (sideMix < 0.99) {
         vec2 wc = mix(shMid, hpMid, 0.58);
         vec2 d = p - wc;
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.85, ry = torH * 0.42;
-        float q2 = (fu * fu) / (rx * rx) + (fv * fv) / (ry * ry);
-        if (q2 < 1.0) {
+        float band = 1.0 - smoothstep(0.55, 1.0, abs(fv) / ry);
+        float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
+        if (band > 0. && edgeF > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(fu) * probe) / res, 0.).r;
-          float sil = smoothstep(0.15, 0.55, mHere) * (1.0 - smoothstep(0.05, 0.45, mOut));
+          float sil = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
-          float band = 1.0 - smoothstep(0.55, 1.0, abs(fv) / ry);
-          float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
-          float amp = s1.x * 0.22 * bodyW * max(sil, outer * 0.75);
-          float axis = smoothstep(0.0, max(bodyW * 0.10, amp * 1.6), abs(fu));
-          bd += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep);
+          float amp = s1.x * 0.22 * bodyW * max(sil * 0.7, outer * 0.75);
+          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 2.2), abs(fu));
+          torso += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep * (1.0 - sideMix));
         }
       }
     }
 
     // ---- Chest ----
     if (abs(s1.y) > 0.) {
-      if (sideOn) {
+      if (sideMix > 0.01) {
         float band = smoothstep(0.0, 0.08, v) * (1.0 - smoothstep(0.34, 0.44, v));
-        if (band > 0. && abs(u) < reach) {
+        if (band > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(u) * probe) / res, 0.).r;
-          float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
+          float edge = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.55, abs(u)));
-          // negative = reduce (sample outward), positive = enhance, same sense as frontal
-          float amp = -s1.y * 0.24 * bodyW * max(edge, geo * 0.60);
-          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 1.6), abs(u));
-          bd += sd * (sign(u) * amp * axis * band * limbKeep);
+          float amp = -s1.y * 0.24 * bodyW * max(edge * 0.7, geo * 0.60);
+          float axis = smoothstep(0.0, max(bodyW * 0.14, abs(amp) * 2.2), abs(u));
+          torso += sd * (sign(u) * amp * axis * band * reachW * limbKeep * sideMix);
         }
-      } else if (shW > torH * .25) {
+      }
+      if (sideMix < 0.99 && shW > torH * .25) {
         float cr = bodyW * .28;
         for (int s = 0; s < 2; s++) {
           vec2 side = s == 0 ? shL : shR;
@@ -620,8 +620,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           vec2 d = p - c; float r2 = dot(d, d) / (cr * cr);
           if (r2 < 1.) {
             float k = 1. - r2;
-            float fall = k * k * k;
-            bd -= d * (s1.y * .24 * fall * limbKeep);
+            torso -= d * (s1.y * .24 * k * k * k * limbKeep * (1.0 - sideMix));
           }
         }
       }
@@ -629,62 +628,64 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
 
     // ---- Hips ----
     if (abs(s1.z) > 0.) {
-      if (sideOn) {
+      if (sideMix > 0.01) {
         float band = smoothstep(0.64, 0.74, v) * (1.0 - smoothstep(0.86, 0.96, v));
-        if (band > 0. && abs(u) < reach) {
+        if (band > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(u) * probe) / res, 0.).r;
-          float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
+          float edge = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.75, abs(u)));
-          float amp = -s1.z * 0.24 * bodyW * max(edge, geo * 0.65);
-          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 1.6), abs(u));
-          bd += sd * (sign(u) * amp * axis * band * limbKeep);
+          float amp = -s1.z * 0.24 * bodyW * max(edge * 0.7, geo * 0.65);
+          float axis = smoothstep(0.0, max(bodyW * 0.14, abs(amp) * 2.2), abs(u));
+          torso += sd * (sign(u) * amp * axis * band * reachW * limbKeep * sideMix);
         }
-      } else {
+      }
+      if (sideMix < 0.99) {
         vec2 d = p - hpMid;
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.90, ry = torH * 0.22;
-        if (abs(fv) < ry && abs(fu) < rx) {
+        float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
+        float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
+        if (band > 0. && edgeF > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(fu) * probe) / res, 0.).r;
-          float sil = smoothstep(0.15, 0.55, mHere) * (1.0 - smoothstep(0.05, 0.45, mOut));
+          float sil = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
-          float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
-          float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
-          float amp = -s1.z * 0.22 * bodyW * max(sil, outer * 0.75);
-          float axis = smoothstep(0.0, max(bodyW * 0.10, abs(amp) * 1.6), abs(fu));
-          bd += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep);
+          float amp = -s1.z * 0.22 * bodyW * max(sil * 0.7, outer * 0.75);
+          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 2.2), abs(fu));
+          torso += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep * (1.0 - sideMix));
         }
       }
     }
 
     // ---- Butt ----
     if (abs(BT[i]) > 0.) {
-      if (sideOn) {
+      if (sideMix > 0.01) {
         float band = smoothstep(0.84, 0.94, v) * (1.0 - smoothstep(1.16, 1.28, v));
-        if (band > 0. && abs(u) < reach) {
+        if (band > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(u) * probe) / res, 0.).r;
-          float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
+          float edge = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.90, abs(u)));
-          float amp = -BT[i] * 0.28 * bodyW * max(edge, geo * 0.70);
-          float axis = smoothstep(0.0, max(bodyW * 0.16, abs(amp) * 1.6), abs(u));
-          bd += sd * (sign(u) * amp * axis * band * limbKeep);
+          float amp = -BT[i] * 0.28 * bodyW * max(edge * 0.7, geo * 0.70);
+          float axis = smoothstep(0.0, max(bodyW * 0.16, abs(amp) * 2.2), abs(u));
+          torso += sd * (sign(u) * amp * axis * band * reachW * limbKeep * sideMix);
         }
-      } else {
+      }
+      if (sideMix < 0.99) {
         vec2 d = p - (hpMid + ax * torH * 0.16);
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.75, ry = torH * 0.18;
-        if (abs(fv) < ry && abs(fu) < rx) {
+        float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
+        float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
+        if (band > 0. && edgeF > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(fu) * probe) / res, 0.).r;
-          float sil = smoothstep(0.15, 0.55, mHere) * (1.0 - smoothstep(0.05, 0.45, mOut));
+          float sil = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
-          float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
-          float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
-          float amp = -BT[i] * 0.20 * bodyW * max(sil, outer * 0.7);
-          float axis = smoothstep(0.0, max(bodyW * 0.10, abs(amp) * 1.6), abs(fu));
-          bd += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep);
+          float amp = -BT[i] * 0.20 * bodyW * max(sil * 0.7, outer * 0.7);
+          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 2.2), abs(fu));
+          torso += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep * (1.0 - sideMix));
         }
       }
     }
@@ -697,24 +698,24 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float armRu = max(uLen * 0.28, 10.);
       float armRf = max(fLen * 0.26, 9.);
       float armAmt = s1.w * 1.15;
-      bd += slimSeg(p, shL, elL, armRu, armAmt) + slimSeg(p, elL, wrL, armRf, armAmt);
+      limbs += slimSeg(p, shL, elL, armRu, armAmt) + slimSeg(p, elL, wrL, armRf, armAmt);
       uLen = (shR.x > -1e4 && elR.x > -1e4) ? length(elR - shR) : bodyW * 0.4;
       fLen = (elR.x > -1e4 && wrR.x > -1e4) ? length(wrR - elR) : uLen * 0.8;
       armRu = max(uLen * 0.28, 10.);
       armRf = max(fLen * 0.26, 9.);
-      bd += slimSeg(p, shR, elR, armRu, armAmt) + slimSeg(p, elR, wrR, armRf, armAmt);
+      limbs += slimSeg(p, shR, elR, armRu, armAmt) + slimSeg(p, elR, wrR, armRf, armAmt);
     }
 
     // ---- Legs: outer edge of each segment, sized from that segment ----
     if (s2.x > 0.) {
       float thL = (hpL.x > -1e4 && knL.x > -1e4) ? length(knL - hpL) : bodyW * 0.6;
       float cfL = (knL.x > -1e4 && anL.x > -1e4) ? length(anL - knL) : thL * 0.8;
-      bd += slimSeg(p, hpL, knL, max(thL * 0.32, 14.), s2.x);
-      bd += slimSeg(p, knL, anL, max(cfL * 0.26, 11.), s2.x);
+      limbs += slimSeg(p, hpL, knL, max(thL * 0.32, 14.), s2.x);
+      limbs += slimSeg(p, knL, anL, max(cfL * 0.26, 11.), s2.x);
       float thR = (hpR.x > -1e4 && knR.x > -1e4) ? length(knR - hpR) : bodyW * 0.6;
       float cfR = (knR.x > -1e4 && anR.x > -1e4) ? length(anR - knR) : thR * 0.8;
-      bd += slimSeg(p, hpR, knR, max(thR * 0.32, 14.), s2.x);
-      bd += slimSeg(p, knR, anR, max(cfR * 0.26, 11.), s2.x);
+      limbs += slimSeg(p, hpR, knR, max(thR * 0.32, 14.), s2.x);
+      limbs += slimSeg(p, knR, anR, max(cfR * 0.26, 11.), s2.x);
     }
 
     // ---- Longer legs (vertical stretch along torso axis, only when both ankles exist) ----
@@ -726,7 +727,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       if (vl > 0. && ul < bodyW * 1.05) {
         float w = smoothstep(0., legL * .18, vl) * (1. - smoothstep(legL * .82, legL * 1.2, vl))
                 * (1. - smoothstep(bodyW * .45, bodyW * 1.05, ul));
-        bd -= ax * (s2.y * .075 * legL * w);
+        torso -= ax * (s2.y * .075 * legL * w);
       }
     }
 
@@ -747,44 +748,38 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float outer = smoothstep(0.3, 0.9, abs(su) / sr);
           float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(su) / sr);
           float band = 1.0 - smoothstep(0.50, 1.0, abs(sv) / (torH * 0.22));
-          bd += sd * (sg * -s2.z * 0.16 * bodyW * max(sil, outer * 0.7) * edgeF * band);
+          torso += sd * (sg * -s2.z * 0.16 * bodyW * max(sil, outer * 0.7) * edgeF * band);
         }
       }
     }
 
-    // Soft body mask + arm exclusion — only applied to torso-driven displacement
-    // so arm and leg slim are not killed when the mask is incomplete.
+    // Soft body mask applies to the torso only. Limbs are added unmasked.
     float bodyMask = 0.;
     float armProx = 0.;
     {
       vec2 dT = p - mix(shMid, hpMid, .5);
       float uT = abs(dot(dT, sd)), vT = abs(dot(dT, ax));
-      float torso = (1. - smoothstep(bodyW * .65, bodyW * 1.35, uT)) * (1. - smoothstep(torH * .65, torH * .95, vT));
-      bodyMask = max(bodyMask, torso);
+      float box = (1. - smoothstep(bodyW * .65, bodyW * 1.35, uT)) * (1. - smoothstep(torH * .65, torH * .95, vT));
+      bodyMask = max(bodyMask, box);
       float limbR = bodyW * .28;
-      if (shL.x > -1e4 && elL.x > -1e4) { float d = length(p - mix(shL, elL, .5)); bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, d)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d)); }
-      if (elL.x > -1e4 && wrL.x > -1e4) { float d = length(p - mix(elL, wrL, .5)); bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, d)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d)); }
-      if (shR.x > -1e4 && elR.x > -1e4) { float d = length(p - mix(shR, elR, .5)); bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, d)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d)); }
-      if (elR.x > -1e4 && wrR.x > -1e4) { float d = length(p - mix(elR, wrR, .5)); bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, d)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d)); }
-      if (hpL.x > -1e4 && knL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * 1.2, length(p - mix(hpL, knL, .5))));
-      if (knL.x > -1e4 && anL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(knL, anL, .5))));
-      if (hpR.x > -1e4 && knR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * 1.2, length(p - mix(hpR, knR, .5))));
-      if (knR.x > -1e4 && anR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(knR, anR, .5))));
+      if (shL.x > -1e4 && elL.x > -1e4) { float d = length(p - mix(shL, elL, .5)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d)); }
+      if (elL.x > -1e4 && wrL.x > -1e4) { float d = length(p - mix(elL, wrL, .5)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d)); }
+      if (shR.x > -1e4 && elR.x > -1e4) { float d = length(p - mix(shR, elR, .5)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d)); }
+      if (elR.x > -1e4 && wrR.x > -1e4) { float d = length(p - mix(elR, wrR, .5)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d)); }
     }
-    // Hair and held objects (green) are never moved.
     float freeze = textureLod(person, uv, 0.).g;
-    bd *= (1.0 - freeze);
-    bd *= mix(1.0, 0.55, armProx);
-    bd *= smoothstep(0.05, 0.40, bodyMask);
+    torso *= (1.0 - freeze) * mix(1.0, 0.55, armProx) * smoothstep(0.05, 0.40, bodyMask);
+    limbs *= (1.0 - freeze);
+    vec2 bd = torso + limbs;
     float cap = bodyW * 0.28;
     float mag = length(bd);
     if (mag > cap) bd *= cap / mag;
     disp += bd;
   }
-  // Fade to zero at the image borders so an edge body does not smear the frame.
-  float edge = smoothstep(0., 0.02, uv.x) * smoothstep(0., 0.02, 1. - uv.x)
-             * smoothstep(0., 0.02, uv.y) * smoothstep(0., 0.02, 1. - uv.y);
-  return uv + disp * edge / res;
+  // Clamp the sample to stay inside the frame instead of fading, so the edge cannot fold.
+  vec2 room = min(uv, 1.0 - uv) * res * 0.8;
+  disp = clamp(disp, -room, room);
+  return uv + disp / res;
 }
 vec2 reshapeFaces(vec2 uv, vec2 res) {
   vec2 p = uv * res, disp = vec2(0.);
@@ -1123,7 +1118,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
       1
     ], i * 4);
     U.BT[i] = (set.butt || 0) / 120 * scWidth;
-    U.SV[i] = lm.sideView ? 1 : 0;
+    U.SV[i] = lm.sideAmt ?? (lm.sideView ? 1 : 0);
   });
   faces.forEach((f, i) => {                                                     // untouched faces are listed too, so nothing spills onto them
     U.F.set([f.cx/src.width, 1-f.cy/src.height, f.w*.6, f.w*.035], i*4);
@@ -1402,57 +1397,71 @@ async function getSegm() {
 }
 async function findBody() {
   const no = photoNo;
+  // Two features use this mask: Include body skin (needs a found face) and Auto body reshape.
+  // Blue = body skin and feeds out.skin for makeup. Red (outline) and green (never-move)
+  // must never be drawn into mask C — paintMasks uses the skin-only copy.
   const forSkin = S.body && S.touch && faces.length > 0;
-  if ((!forSkin && !S.autobody) || body) return;
+  const needCrops = S.autobody && poses.length > 0;
+  // Rebuild when poses arrive after a whole-photo build, so the crop path is not lost.
+  if ((!forSkin && !S.autobody) || (body && body.fromCrops === needCrops)) return;
   try {
     segm ||= await (segLoading ||= getSegm().finally(() => segLoading = null));
-    if (no !== photoNo || body) return;
+    if (no !== photoNo) return;
     const W = src.width, H = src.height;
     const out = document.createElement('canvas');
     out.width = Math.max(8, Math.round(Math.min(W, 1024)));
     out.height = Math.max(8, Math.round(out.width * H / W));
     const ox = out.getContext('2d');
-    ox.fillStyle = '#000'; ox.fillRect(0, 0, out.width, out.height);
 
-    // One padded square crop per body so a clothed torso fills the 256 model.
-    const boxes = poses.length ? poses.map(lm => {
-      const xs = POSE_IDX.map(i => lm[i]?.x).filter(v => v != null);
-      const ys = POSE_IDX.map(i => lm[i]?.y).filter(v => v != null);
-      if (!xs.length) return null;
-      const x0 = Math.min(...xs) * W, x1 = Math.max(...xs) * W;
-      const y0 = Math.min(...ys) * H, y1 = Math.max(...ys) * H;
-      const pad = Math.max(x1 - x0, y1 - y0) * 0.35;
-      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, side = Math.max(x1 - x0, y1 - y0) + pad * 2;
-      return { x: cx - side / 2, y: cy - side / 2, s: side };
-    }).filter(Boolean) : [{ x: 0, y: 0, s: Math.max(W, H) }];
-
-    for (const b of boxes) {
-      const c = document.createElement('canvas'); c.width = c.height = 256;
-      c.getContext('2d').drawImage(src, b.x, b.y, b.s, b.s, 0, 0, 256, 256);
-      const res = segm.segment(c);
-      const m = res.confidenceMasks;
-      // 2 body skin, 3 face skin, 4 clothes → outline (works on clothed torsos)
-      // 1 hair, 5 accessories → never-move (green)
+    const paint = (cw, ch, m) => {
       const skin = m[2]?.getAsFloat32Array(), face = m[3]?.getAsFloat32Array(), clothes = m[4]?.getAsFloat32Array();
       const hair = m[1]?.getAsFloat32Array(), other = m[5]?.getAsFloat32Array();
-      const img = new ImageData(256, 256);
-      for (let i = 0; i < 256 * 256; i++) {
+      const img = new ImageData(cw, ch);
+      for (let i = 0; i < img.data.length / 4; i++) {
         const person = Math.max(skin?.[i] || 0, face?.[i] || 0, clothes?.[i] || 0);
         const freeze = Math.max(hair?.[i] || 0, other?.[i] || 0);
-        img.data[i*4] = 255 * clamp((person - 0.2) / 0.5, 0, 1);
-        img.data[i*4+1] = 255 * clamp((freeze - 0.3) / 0.4, 0, 1);
-        img.data[i*4+2] = 255 * clamp(((skin?.[i] || 0) - 0.25) / 0.45, 0, 1);
+        img.data[i*4] = 255 * clamp((person - 0.2) / 0.5, 0, 1);     // red: outline
+        img.data[i*4+1] = 255 * clamp((freeze - 0.3) / 0.4, 0, 1);   // green: never move
+        img.data[i*4+2] = 255 * clamp(((skin?.[i] || 0) - 0.25) / 0.45, 0, 1); // blue: body skin
         img.data[i*4+3] = 255;
       }
-      const t = document.createElement('canvas'); t.width = t.height = 256;
-      t.getContext('2d').putImageData(img, 0, 0); res.close();
-      const dx = b.x / W * out.width, dy = b.y / H * out.height, ds = b.s / W * out.width;
-      ox.drawImage(t, dx, dy, ds, ds);
+      const t = document.createElement('canvas'); t.width = cw; t.height = ch;
+      t.getContext('2d').putImageData(img, 0, 0);
+      return t;
+    };
+
+    // Whole-photo pass first, so anyone without a pose still has a mask and body skin.
+    const full = document.createElement('canvas');
+    full.width = out.width; full.height = out.height;
+    full.getContext('2d').drawImage(src, 0, 0, full.width, full.height);
+    const fullRes = segm.segment(full);
+    ox.drawImage(paint(full.width, full.height, fullRes.confidenceMasks), 0, 0);
+    fullRes.close();
+
+    // Then a padded crop per body, only from joints that are visible and inside the frame.
+    ox.globalCompositeOperation = 'lighten';
+    for (const lm of poses) {
+      const pts = POSE_IDX.map(i => lm[i]).filter(q => q && (q.visibility ?? 1) > .22 && q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1);
+      if (pts.length < 3) continue;
+      const xs = pts.map(q => q.x * W), ys = pts.map(q => q.y * H);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const pad = Math.max(x1 - x0, y1 - y0) * 0.35;
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, side = Math.max(x1 - x0, y1 - y0) + pad * 2;
+      const bx = Math.max(0, cx - side / 2), by = Math.max(0, cy - side / 2);
+      const bw = Math.min(W - bx, side), bh = Math.min(H - by, side);
+      if (bw < 8 || bh < 8) continue;
+      const c = document.createElement('canvas'); c.width = c.height = 256;
+      c.getContext('2d').drawImage(src, bx, by, bw, bh, 0, 0, 256, 256);
+      const res = segm.segment(c);
+      const t = paint(256, 256, res.confidenceMasks); res.close();
+      ox.drawImage(t, bx / W * out.width, by / H * out.height, bw / W * out.width, bh / H * out.height);
       if (no !== photoNo) return;
     }
+
     const sk = document.createElement('canvas'); sk.width = out.width; sk.height = out.height;
     const sx = sk.getContext('2d'); sx.drawImage(out, 0, 0); sx.globalCompositeOperation = 'multiply'; sx.fillStyle = '#00f'; sx.fillRect(0, 0, sk.width, sk.height);
     out.skin = sk;
+    out.fromCrops = needCrops;
     body = out;
     upload(6, tPerson, body);
     paintMasks(); draw();
@@ -1488,25 +1497,32 @@ async function findPoses() {
     const k = Math.min(1, 1024/Math.max(src.width, src.height)), c = document.createElement('canvas');
     c.width = Math.round(src.width*k); c.height = Math.round(src.height*k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     const res = poser.detect(c);
+    const worlds = res.worldLandmarks || [];
     poses = (res.landmarks || []).filter(lm => {
       const vis = i => (lm[i]?.visibility ?? 1);
-      return (vis(11) > .25 || vis(12) > .25) && (vis(23) > .2 || vis(24) > .2); // need at least one shoulder + one hip
-    }).map(lm => {
-      // Detect strong side / profile views so we can dial down auto reshape
+      return (vis(11) > .25 || vis(12) > .25) && (vis(23) > .2 || vis(24) > .2);
+    }).map((lm, i) => {
       const shL = lm[11], shR = lm[12], hpL = lm[23], hpR = lm[24];
-      // Same test as the shader: pixel distances, ratio 0.32. Normalized
-      // landmarks are not square, so scale x by width and y by height.
       const sx = src.width, sy = src.height;
       const dist = (a, b) => (a && b) ? Math.hypot((a.x - b.x) * sx, (a.y - b.y) * sy) : 0;
       const shDist = dist(shL, shR), hpDist = dist(hpL, hpR);
       const torsoH = dist(shL, hpL) || dist(shR, hpR) || sy * 0.3;
       const width = Math.max(shDist, hpDist);
-      const sideView = width < torsoH * 0.32;
-      return Object.assign(lm, { sideView, sideScale: sideView ? 0.35 : 1.0 });
+      // Prefer shoulder yaw from world landmarks (x vs z). Fall back to the 2D width ratio.
+      let sideAmt = width < torsoH * 0.32 ? 1 : width < torsoH * 0.50 ? (0.50 - width / torsoH) / 0.18 : 0;
+      const w = worlds[i];
+      if (w && w[11] && w[12]) {
+        const dx = w[12].x - w[11].x, dz = w[12].z - w[11].z;
+        const span = Math.hypot(dx, dz) || 1;
+        sideAmt = Math.min(1, Math.abs(dz) / span / 0.85); // 0 frontal, 1 side-on
+      }
+      const sideView = sideAmt > 0.55;
+      return Object.assign(lm, { sideView, sideAmt, sideScale: 1 - sideAmt * 0.65 });
     });
     poses.done = true;
     $('bnote').textContent = bodyNote(); sync();
-    if (!body) bodyJob = findBody();
+    body = null;                                 // poses arrived: rebuild so crops are used
+    bodyJob = findBody();
     await bodyJob;
   } catch (e) { console.error(e); if (no === photoNo) $('bnote').textContent = T('Body detection could not load. Untick and tick the box to try again.'); }
 }
