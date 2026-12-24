@@ -158,7 +158,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <label class="tick"><input type="checkbox" id="autobody">Auto body reshape</label>
     <p id="bnote" role="status">Finds shoulders, waist, chest, hips, arms and legs automatically.</p>
     <div id="bt" hidden>
-      <label>Slim waist<output id="o-waist"></output><small class="tip">Slims the tummy. Frontal covers the full belly; side view stays on the tummy only.</small><input type="range" id="waist" min="0" max="120"></label>
+      <label>Slim waist<output id="o-waist"></output><small class="tip">Moves the outer tummy line in. Does not squash the middle.</small><input type="range" id="waist" min="0" max="120"></label>
       <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances fullness.</small><input type="range" id="chest" min="-60" max="60"></label>
       <label>Hips / Butt<output id="o-hip"></output><small class="tip">Left slims, right enhances. Works on frontal (hips) and side view (butt).</small><input type="range" id="hip" min="-60" max="60"></label>
       <label>Slim arms<output id="o-arm"></output><small class="tip">Slims the upper arms and forearms.</small><input type="range" id="arm" min="0" max="120"></label>
@@ -213,7 +213,7 @@ const ZH = {
   'Straighten smile':'拉平微笑', 'Lifts the mouth corners on frontal faces so a slight frown looks more even.':'在正面人像上抬起嘴角，让轻微的下拉看起来更平整。',
   'Reshape body & photo (brush)':'身体与画面塑形（画笔）', 'Drag directly on the photo to fine-tune any area. Turn off to press and hold for original.':'直接在照片上拖动微调任意部位。关闭后可按住照片看原图。',
   'Auto body reshape':'自动身材塑形', 'Finds shoulders, waist, chest, hips, arms and legs automatically.':'自动识别肩部、腰部、胸部、臀部、手臂和腿部。',
-  'Slim waist':'瘦腰', 'Slims the tummy. Frontal covers the full belly; side view stays on the tummy only.':'缩小肚腩。正面覆盖整个腹部，侧身只作用于腹部。',
+  'Slim waist':'瘦腰', 'Moves the outer tummy line in. Does not squash the middle.':'收窄腹部外轮廓，不会挤压中间。',
   'Left slims, right enhances. Works on frontal (hips) and side view (butt).':'向左缩小，向右增强。正面作用于臀部宽度，侧身只作用于臀部。',
   'Chest / Breast':'胸部', 'Left reduces, right enhances fullness.':'向左收小，向右更丰满。',
   'Hips / Butt':'臀部 / 胯部', 'Left narrows the hips, right enhances curves.':'向左收窄胯部，向右更显曲线。',
@@ -468,20 +468,19 @@ vec3 enc(vec3 c){ c = max(c,0.); return mix(c*12.92, 1.055*pow(c, vec3(1./2.4))-
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y) - .5; }
-// Local limb slim: moves points perpendicular to the bone segment, with soft radial falloff.
-// More stable than a global torso axis when the subject is turned.
+// Local limb slim: strongest at the OUTER edge of the limb, not the bone.
+// Sampling outward moves the silhouette in (slim).
 vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt) {
   vec2 ab = b - a; float len = length(ab);
   if (len < 6. || a.x < -1e4 || b.x < -1e4) return vec2(0.);
   vec2 dir = ab / len, perp = vec2(-dir.y, dir.x);
   float t = clamp(dot(p - a, dir) / len, 0., 1.);
   vec2 closest = a + ab * t;
-  vec2 d = p - closest; float r2 = dot(d, d) / (r * r);
-  if (r2 >= 1.) return vec2(0.);
-  float k = 1. - r2;
-  // softer falloff near the bone itself so we don't create hard ridges
-  float edge = smoothstep(0., r * .18, length(d));
-  return perp * (sign(dot(d, perp)) * amt * r * .22 * k * k * edge);
+  vec2 d = p - closest; float dist = length(d);
+  if (dist >= r || dist < 1.) return vec2(0.);
+  float outer = smoothstep(r * 0.25, r * 0.92, dist); // strong at the edge
+  float end = smoothstep(0., 0.12, t) * (1.0 - smoothstep(0.88, 1.0, t));
+  return perp * (sign(dot(d, perp)) * amt * r * 0.28 * outer * end);
 }
 vec2 reshapeBodies(vec2 uv, vec2 res) {
   vec2 p = uv * res, disp = vec2(0.);
@@ -583,17 +582,21 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge, geo * 0.65) * limbKeep);
         }
       } else {
-        // Frontal: cover the full tummy (肚腩), from below the chest to above the hips
+        // Frontal tummy: move the OUTER silhouette, not the middle.
+        // Strongest at the body edge, fades toward the center.
         vec2 wc = mix(shMid, hpMid, 0.58);
         vec2 d = p - wc;
-        float u = dot(d, sd), vax = dot(d, ax);
-        float rx = bodyW * 0.72, ry = torH * 0.42;
-        float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
-        if (q2 < 1.) {
-          float k = 1. - q2;
-          float fall = k * k * k;
-          float away = smoothstep(0., bodyW * .04, abs(u));
-          disp += sd * (sign(u) * s1.x * 0.18 * bodyW * fall * away * limbKeep);
+        float fu = dot(d, sd), fv = dot(d, ax);
+        float rx = bodyW * 0.85, ry = torH * 0.42;
+        float q2 = (fu * fu) / (rx * rx) + (fv * fv) / (ry * ry);
+        if (q2 < 1.2) {
+          float mHere = texture(person, uv).r;
+          vec2 outUv = (p + sd * sign(fu) * 14.0) / res;
+          float mOut = texture(person, outUv).r;
+          float sil = smoothstep(0.15, 0.55, mHere) * (1.0 - smoothstep(0.05, 0.45, mOut));
+          float outer = smoothstep(0.35, 0.95, abs(fu) / rx); // strong at the edge
+          float band = 1.0 - smoothstep(0.7, 1.15, abs(fv) / ry);
+          disp += sd * (sign(fu) * s1.x * 0.22 * bodyW * max(sil, outer * 0.75) * band * limbKeep);
         }
       }
     }
@@ -639,18 +642,19 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           disp += sd * (sign(u) * s1.z * 0.26 * bodyW * max(edge, geo * 0.70) * limbKeep);
         }
       } else {
-        // Frontal: slim or enhance the hips across the full hip width
-        vec2 hc = hpMid;
-        vec2 d = p - hc;
-        float u = dot(d, sd), vax = dot(d, ax);
-        float rx = bodyW * 0.85, ry = torH * 0.28;
-        float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
-        if (q2 < 1.) {
-          float k = 1. - q2;
-          float fall = k * k * k;
-          float away = smoothstep(0., bodyW * .06, abs(u));
-          // negative slider slims (sample outward), positive enhances (sample inward)
-          disp += sd * (sign(u) * -s1.z * 0.20 * bodyW * fall * away * limbKeep);
+        // Frontal hips: move the outer hip line, not the center
+        vec2 d = p - hpMid;
+        float fu = dot(d, sd), fv = dot(d, ax);
+        float rx = bodyW * 0.95, ry = torH * 0.30;
+        if (abs(fv) < ry && abs(fu) < rx) {
+          float mHere = texture(person, uv).r;
+          vec2 outUv = (p + sd * sign(fu) * 14.0) / res;
+          float mOut = texture(person, outUv).r;
+          float sil = smoothstep(0.15, 0.55, mHere) * (1.0 - smoothstep(0.05, 0.45, mOut));
+          float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
+          float band = 1.0 - smoothstep(0.6, 1.0, abs(fv) / ry);
+          // negative slider slims (sample outward), positive enhances
+          disp += sd * (sign(fu) * -s1.z * 0.22 * bodyW * max(sil, outer * 0.75) * band * limbKeep);
         }
       }
     }
@@ -671,11 +675,16 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       disp += slimSeg(p, shR, elR, armRu, armAmt) + slimSeg(p, elR, wrR, armRf, armAmt);
     }
 
-    // ---- Legs (local segments) ----
+    // ---- Legs: outer edge of each segment, sized from that segment ----
     if (s2.x > 0.) {
-      float legR = max(bodyW * .22, 14.);
-      disp += slimSeg(p, hpL, knL, legR, s2.x) + slimSeg(p, knL, anL, legR * .8, s2.x);
-      disp += slimSeg(p, hpR, knR, legR, s2.x) + slimSeg(p, knR, anR, legR * .8, s2.x);
+      float thL = (hpL.x > -1e4 && knL.x > -1e4) ? length(knL - hpL) : bodyW * 0.6;
+      float cfL = (knL.x > -1e4 && anL.x > -1e4) ? length(anL - knL) : thL * 0.8;
+      disp += slimSeg(p, hpL, knL, max(thL * 0.32, 14.), s2.x);
+      disp += slimSeg(p, knL, anL, max(cfL * 0.26, 11.), s2.x);
+      float thR = (hpR.x > -1e4 && knR.x > -1e4) ? length(knR - hpR) : bodyW * 0.6;
+      float cfR = (knR.x > -1e4 && anR.x > -1e4) ? length(anR - knR) : thR * 0.8;
+      disp += slimSeg(p, hpR, knR, max(thR * 0.32, 14.), s2.x);
+      disp += slimSeg(p, knR, anR, max(cfR * 0.26, 11.), s2.x);
     }
 
     // ---- Longer legs (vertical stretch along torso axis, only when both ankles exist) ----
@@ -691,15 +700,24 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       }
     }
 
-    // ---- Shoulders (width change, only when shoulders are clearly separated) ----
-    if (abs(s2.z) > 0. && shW > torH * .30) {
-      float sr = bodyW * .28;
+    // ---- Shoulders: move the outer shoulder line, above the chest band ----
+    if (abs(s2.z) > 0. && shW > torH * .25) {
       for (int s = 0; s < 2; s++) {
         vec2 sc = s == 0 ? shL : shR;
         if (sc.x < -1e4) continue;
-        float sg = sign(dot(sc - shMid, sd));
-        vec2 d = p - sc; float r2 = dot(d, d) / (sr * sr);
-        if (r2 < 1.) { float k = 1. - r2; disp -= sd * (sg * s2.z * .08 * bodyW * k * k); }
+        vec2 d = p - sc;
+        float su = dot(d, sd), sv = dot(d, ax);
+        float sg = sign(su);
+        float sr = bodyW * 0.38;
+        if (abs(sv) < torH * 0.22 && abs(su) < sr) {
+          float mHere = texture(person, uv).r;
+          vec2 outUv = (p + sd * sg * 12.0) / res;
+          float mOut = texture(person, outUv).r;
+          float sil = smoothstep(0.15, 0.55, mHere) * (1.0 - smoothstep(0.05, 0.45, mOut));
+          float outer = smoothstep(0.3, 0.9, abs(su) / sr);
+          // negative narrows (sample outward), positive widens
+          disp += sd * (sg * -s2.z * 0.16 * bodyW * max(sil, outer * 0.7));
+        }
       }
     }
 
