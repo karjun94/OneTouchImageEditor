@@ -152,6 +152,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <label>Big eyes<output id="o-bigeyes"></output><small class="tip">Gently enlarges the eyes.</small><input type="range" id="bigeyes" min="0" max="100"></label>
     <label>Slim nose<output id="o-nose"></output><small class="tip">Narrows the nose bridge and wings.</small><input type="range" id="nose" min="0" max="100"></label>
     <label>Chin<output id="o-chin"></output><small class="tip">Left shortens the chin, right lengthens it.</small><input type="range" id="chin" min="-50" max="50"></label>
+    <label>Straighten smile<output id="o-smile"></output><small class="tip">Lifts the mouth corners on frontal faces so a slight frown looks more even.</small><input type="range" id="smile" min="0" max="100"></label>
   </div>
   <div id="reshape">
     <label class="tick"><input type="checkbox" id="autobody">Auto body reshape</label>
@@ -209,6 +210,7 @@ const ZH = {
   'Big eyes':'大眼', 'Gently enlarges the eyes.':'自然放大双眼。',
   'Slim nose':'瘦鼻', 'Narrows the nose bridge and wings.':'收窄鼻梁和鼻翼。',
   'Chin':'下巴', 'Left shortens the chin, right lengthens it.':'向左缩短下巴，向右拉长下巴。',
+  'Straighten smile':'拉平微笑', 'Lifts the mouth corners on frontal faces so a slight frown looks more even.':'在正面人像上抬起嘴角，让轻微的下拉看起来更平整。',
   'Reshape body & photo (brush)':'身体与画面塑形（画笔）', 'Drag directly on the photo to fine-tune any area. Turn off to press and hold for original.':'直接在照片上拖动微调任意部位。关闭后可按住照片看原图。',
   'Auto body reshape':'自动身材塑形', 'Finds shoulders, waist, chest, hips, arms and legs automatically.':'自动识别肩部、腰部、胸部、臀部、手臂和腿部。',
   'Slim waist':'瘦腰', 'Narrows the waist between the ribcage and hips.':'收窄肋骨与胯部之间的腰线。',
@@ -431,8 +433,8 @@ const PALETTES = [
   {id:'avocado',  name:'Avocado green', lip:[.80,.40,.32], blush:[1,.80,.70],  lid:[.64,.82,.48]},
   {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
-const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin'];  // settings each face has for itself
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, autobody:false, waist:0, chest:0, hip:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
+const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile'];  // settings each face has for itself
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, smile:0, autobody:false, waist:0, chest:0, hip:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
@@ -451,6 +453,7 @@ in vec2 v; out vec4 o;
 uniform sampler2D img, glow, mA, mB, mC, tWarp, person;   // mA: lips, blush, lids   mB: skin, eyes, lines   mC: contour, under-eye glow, body skin   person: body segmentation for side-view reshape
 uniform float on, warpOn, bodyOn;         // the arrays below hold one entry for each face
 uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
+uniform float SM[10];  // smile straighten amount per face
 uniform vec4 BP[24], BS1[4], BS2[4];      // body landmarks (4 bodies x 6 vec4) and body sliders
 //         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
@@ -523,7 +526,9 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
           float band = 1.0 - smoothstep(torH * 0.10, torH * 0.22, abs(vax));
-          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * edge * band);
+          // Fallback geometric pull if the mask edge is missing or weak
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.45, abs(u))) * band;
+          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge * band, geo * 0.6));
         }
       } else {
         vec2 wc = mix(shMid, hpMid, 0.55);
@@ -552,7 +557,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
           float band = 1.0 - smoothstep(torH * 0.08, torH * 0.18, abs(vax));
-          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * edge * band);
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.40, abs(u))) * band;
+          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge * band, geo * 0.55));
         }
       } else if (shW > torH * .25) {
         float cr = bodyW * .22;
@@ -582,7 +588,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
           float band = 1.0 - smoothstep(torH * 0.08, torH * 0.20, abs(vax));
-          disp += sd * (sign(u) * s1.z * 0.22 * bodyW * edge * band);
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.40, abs(u))) * band;
+          disp += sd * (sign(u) * s1.z * 0.22 * bodyW * max(edge * band, geo * 0.55));
         }
       } else if (hpW > torH * .22) {
         float hr = bodyW * .32;
@@ -641,53 +648,35 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       }
     }
 
-    // Soft body mask + arm exclusion so torso pulls don't drag the hands.
+    // Soft body mask + arm exclusion — only applied to torso-driven displacement
+    // so arm and leg slim are not killed when the mask is incomplete.
     float bodyMask = 0.;
     float armProx = 0.;
     {
-      // Torso slab
       vec2 dT = p - mix(shMid, hpMid, .5);
       float uT = abs(dot(dT, sd)), vT = abs(dot(dT, ax));
-      float torso = 1. - smoothstep(bodyW * .55, bodyW * 1.15, uT) * smoothstep(torH * .55, torH * .85, vT);
+      float torso = 1. - smoothstep(bodyW * .65, bodyW * 1.35, uT) * smoothstep(torH * .65, torH * .95, vT);
       bodyMask = max(bodyMask, torso);
-
-      // Limb proximity
       float limbR = bodyW * .28;
-      if (shL.x > -1e4 && elL.x > -1e4) {
-        float d = length(p - mix(shL, elL, .5));
-        bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, d));
-        armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d));
-      }
-      if (elL.x > -1e4 && wrL.x > -1e4) {
-        float d = length(p - mix(elL, wrL, .5));
-        bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, d));
-        armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d));
-      }
-      if (shR.x > -1e4 && elR.x > -1e4) {
-        float d = length(p - mix(shR, elR, .5));
-        bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, d));
-        armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d));
-      }
-      if (elR.x > -1e4 && wrR.x > -1e4) {
-        float d = length(p - mix(elR, wrR, .5));
-        bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, d));
-        armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d));
-      }
+      if (shL.x > -1e4 && elL.x > -1e4) { float d = length(p - mix(shL, elL, .5)); bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, d)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d)); }
+      if (elL.x > -1e4 && wrL.x > -1e4) { float d = length(p - mix(elL, wrL, .5)); bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, d)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d)); }
+      if (shR.x > -1e4 && elR.x > -1e4) { float d = length(p - mix(shR, elR, .5)); bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, d)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.7, d)); }
+      if (elR.x > -1e4 && wrR.x > -1e4) { float d = length(p - mix(elR, wrR, .5)); bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, d)); armProx = max(armProx, 1. - smoothstep(0., limbR * 0.6, d)); }
       if (hpL.x > -1e4 && knL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * 1.2, length(p - mix(hpL, knL, .5))));
       if (knL.x > -1e4 && anL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(knL, anL, .5))));
       if (hpR.x > -1e4 && knR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * 1.2, length(p - mix(hpR, knR, .5))));
       if (knR.x > -1e4 && anR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(knR, anR, .5))));
     }
-    // Reduce torso-driven displacement near the arms so hands don't get pulled apart
-    disp *= mix(1.0, 0.15, armProx);
-    // Soft gate: keep full strength on the body, drop quickly outside
-    disp *= smoothstep(0.12, 0.55, bodyMask);
+    // Only attenuate the torso portion near the arms; leave limb slim intact
+    // (we approximate by scaling the whole disp less aggressively, and only when close to arms)
+    disp *= mix(1.0, 0.55, armProx);
+    disp *= smoothstep(0.05, 0.40, bodyMask);
   }
   return uv + disp / res;
 }
 vec2 reshapeFaces(vec2 uv, vec2 res) {
   vec2 p = uv * res, disp = vec2(0.);
-  for (int i = 0; i < 10; i++) if (F[i].z > 0. && (X[i].y > 0. || X[i].z > 0. || X[i].w > 0. || abs(FA[i].z) > 0.)) {
+  for (int i = 0; i < 10; i++) if (F[i].z > 0. && (X[i].y > 0. || X[i].z > 0. || X[i].w > 0. || abs(FA[i].z) > 0. || SM[i] > 0.)) {
     float w = F[i].z / .6;
     vec2 fc = F[i].xy * res, ax = FA[i].xy, sd = vec2(-ax.y, ax.x);
     if (X[i].z > 0.) {
@@ -713,6 +702,21 @@ vec2 reshapeFaces(vec2 uv, vec2 res) {
     if (abs(FA[i].z) > 0.) {
       vec2 d = p - N[i].zw * res; float cr = .38 * w, r2 = dot(d, d) / (cr * cr);
       if (r2 < 1.) { float k = 1. - r2; disp -= ax * (FA[i].z * .075 * w * k * k); }
+    }
+    // Straighten smile: lift the mouth corners up (opposite the face-down axis) on frontal faces
+    if (SM[i] > 0.) {
+      vec2 mouthC = mix(N[i].xy, N[i].zw, .42) * res; // roughly between nose tip and chin
+      for (int s = 0; s < 2; s++) {
+        float sg = s == 0 ? -1. : 1.;
+        vec2 corner = mouthC + sd * (sg * .38 * w) + ax * (.08 * w);
+        vec2 d = p - corner;
+        float r = .16 * w, r2 = dot(d, d) / (r * r);
+        if (r2 < 1.) {
+          float k = 1. - r2;
+          // lift up (negative ax is up if ax points down the face)
+          disp -= ax * (SM[i] * .055 * w * k * k);
+        }
+      }
     }
   }
   return uv + disp / res;
@@ -983,7 +987,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('fl', (set.flash || 0)/100); film.set('fcen', [...aim, reach]);
   film.set('on', +(set.touch && faces.some(f => f.on)));
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
-  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30)};
+  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
   if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
     const sc = lm.sideScale ?? 1; // < 1 on strong side views
     // Silhouette effects (waist / arms / legs / side-mode chest & hip) stay nearly full strength.
@@ -1021,11 +1025,20 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
     const dx = p[152][0]-p[10][0], dy = -(p[152][1]-p[10][1]), axL = Math.hypot(dx, dy) || 1;
     const er = Math.max(f.w*.16, Math.max(dist(p[33], p[133]), dist(p[263], p[362]))*1.15);
     U.FA.set([dx/axL, dy/axL, (c.chin || 0)/50, er], i*4);
+    // Smile straighten only on reasonably frontal faces (both eyes visible and not too turned)
+    const eyeW = Math.hypot(e1x - e0x, e1y - e0y);
+    const frontal = eyeW > f.w * 0.28;
+    U.SM[i] = frontal ? (c.smile || 0) / 100 : 0;
     if (!m.lip) return;
     U.K.set([Math.min(.95, m.la*z), Math.min(1, m.ba*z), Math.min(1, m.sa*z), Math.min(1.1, z)], i*4);
     U.lip.set([...m.lip, m.glow*z], i*4); U.blush.set(m.blush, i*3); U.lid.set(m.lid, i*3);
   });
-  for (const n in U) gl[U[n].length === 30 ? 'uniform3fv' : 'uniform4fv'](gl.getUniformLocation(film.p, n), U[n]);
+  for (const n in U) {
+    const loc = gl.getUniformLocation(film.p, n);
+    if (n === 'SM') gl.uniform1fv(loc, U[n]);
+    else if (n === 'blush' || n === 'lid') gl.uniform3fv(loc, U[n]);
+    else gl.uniform4fv(loc, U[n]);
+  }
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   out.width = w+2*ps; out.height = h+pt+pb;
   const x = out.getContext('2d');
@@ -1356,7 +1369,7 @@ function sync() {
     for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','waist','chest','hip','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
   for (const b of $('brands').children) b.setAttribute('aria-pressed', b.dataset.b === S.brand);
