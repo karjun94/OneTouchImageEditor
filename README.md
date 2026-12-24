@@ -7,7 +7,8 @@ A one-page photo editor that runs entirely in the browser. Photos are never uplo
 - Makeup colour palettes: 大地色 earth tones, 奶茶色 milk tea, 豆沙色 rose bean, 蜜桃色 peach and more
 - Film grain, frames, warmth and brightness
 - English and Mandarin (中文) interface, with a phone layout: pinned preview, tabs, large sliders
-- Face touch-ups with separate settings for each face: makeup styles for women and men, contour, skin smoothing, face and eye brightening
+- Face touch-ups with separate settings for each face: makeup styles for women and men, contour, skin smoothing, face and eye brightening, slim face / big eyes / nose / chin
+- Auto body reshape (waist, chest, hips, arms, legs, shoulders) + manual liquify brush; works better on non-frontal poses with the full Pose Landmarker
 
 The looks are original approximations, not official profiles, and this project is not connected to those companies.
 
@@ -25,4 +26,6 @@ Face detection needs an internet connection the first time, to load one script f
 
 ## Third-party files
 
-`face_landmarker.task`, `selfie_multiclass_256x256.tflite` (body skin), `vision_wasm_internal.js` and `vision_wasm_internal.wasm` are from Google's MediaPipe (Apache License 2.0).
+`face_landmarker.task`, `pose_landmarker_full.task`, `selfie_multiclass_256x256.tflite` (body skin), `vision_wasm_internal.js` and `vision_wasm_internal.wasm` are from Google's MediaPipe (Apache License 2.0).
+
+The full Pose Landmarker is used (instead of the lite model) for better accuracy on ¾ and side views. Auto body reshape strength is automatically reduced when a strong side profile is detected.
