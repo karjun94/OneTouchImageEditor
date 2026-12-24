@@ -19,9 +19,15 @@ html = html.replace(js[0], '<script src="app.js"></script>').replace(css[0], '<l
 assert len(re.findall(r'<script(?![^>]*\bsrc=)', html)) == 1, 'an inline script other than the import map is left'
 assert ' style="' not in html and '<style' not in html
 
-for name, text in {'index.html': html, 'style.css': css[1], 'app.js': js[1]}.items():
+# Each model's fingerprint goes into the script, so a browser that already stored that exact file never asks for it again.
+models = ('face_landmarker.task', 'selfie_multiclass_256x256.tflite', 'pose_landmarker_full.task')
+marks = ', '.join(f"'{n}': '{hashlib.sha256((src / n).read_bytes()).hexdigest()[:16]}'" for n in models)
+assert js[1].count('/*MODELS*/') == 1
+script = js[1].replace('/*MODELS*/', marks)
+
+for name, text in {'index.html': html, 'style.css': css[1], 'app.js': script}.items():
     (out / name).write_text(text, encoding='utf8', newline='\n')
-for name in ('vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'face_landmarker.task', 'selfie_multiclass_256x256.tflite', 'pose_landmarker_full.task'):
+for name in ('vision_wasm_internal.js', 'vision_wasm_internal.wasm', *models):
     shutil.copy(src / name, out / name)
 # Ready-made compressed copies: smaller than nginx's own, and sent whole with a known length.
 for name in ('app.js', 'style.css', 'vision_wasm_internal.js', 'vision_wasm_internal.wasm'):

@@ -1119,19 +1119,25 @@ const mix = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t], dist = (a, b)
 // Some networks freeze a download partway, so after 4 seconds of silence it starts again on a new connection.
 const got = {};
 // The models are kept in the browser's own storage (Cache Storage), which holds large files more reliably than the normal
-// browser cache, above all on phones. A stored copy is used after a quick check that the server's file has not changed; when
-// the server cannot be reached the stored copy is used as it is.
+// browser cache, above all on phones. The server build writes each model's fingerprint into MODEL_VER, so a stored copy with
+// the same fingerprint is used with no request at all, also offline. Without a fingerprint (this file opened on its own) a
+// quick check asks the server whether its file changed; when the server cannot be reached the stored copy is used as it is.
+const MODEL_VER = {/*MODELS*/};
 async function pull(url, quiet) {
-  let store = null, hit;
+  let store = null, hit; const want = MODEL_VER[url.split('/').pop()] || '';
   if (/\.(task|tflite)$/.test(url)) try { store = await caches.open('one-click-film-models'); hit = await store.match(url); } catch (e) {}
   if (hit) {
-    let same = true; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 2500);
-    try { const h = await fetch(url, {method: 'HEAD', cache: 'no-store', signal: stop.signal}), now = h.headers.get('etag') || h.headers.get('last-modified'); if (h.ok && now && now !== hit.headers.get('x-tag')) same = false; }
-    catch (e) {} finally { clearTimeout(timer); }
+    let same = true;
+    if (want) same = hit.headers.get('x-ver') === want;
+    else {
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 2500);
+      try { const h = await fetch(url, {method: 'HEAD', cache: 'no-store', signal: stop.signal}), now = h.headers.get('etag') || h.headers.get('last-modified'); if (h.ok && now && now !== hit.headers.get('x-tag')) same = false; }
+      catch (e) {} finally { clearTimeout(timer); }
+    }
     if (same) return new Uint8Array(await hit.arrayBuffer());
   }
   const bytes = await download(url, quiet);
-  if (store) try { await store.put(url, new Response(bytes, {headers: {'x-tag': bytes.tag, 'content-type': 'application/octet-stream'}})); } catch (e) {}
+  if (store) try { await store.put(url, new Response(bytes, {headers: {'x-ver': want, 'x-tag': bytes.tag, 'content-type': 'application/octet-stream'}})); } catch (e) {}
   return bytes;
 }
 async function download(url, quiet) {
