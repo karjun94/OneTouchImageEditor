@@ -153,10 +153,10 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <label class="tick"><input type="checkbox" id="autobody">Auto body reshape</label>
     <p id="bnote" role="status">Finds shoulders, waist, chest, hips, arms and legs automatically.</p>
     <div id="bt" hidden>
-      <label>Slim waist<output id="o-waist"></output><small class="tip">Narrows the waist between the ribcage and hips.</small><input type="range" id="waist" min="0" max="100"></label>
-      <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances fullness.</small><input type="range" id="chest" min="-50" max="50"></label>
-      <label>Hips / Butt<output id="o-hip"></output><small class="tip">Left narrows the hips, right enhances curves.</small><input type="range" id="hip" min="-50" max="50"></label>
-      <label>Slim arms<output id="o-arm"></output><small class="tip">Slims the upper arms and forearms.</small><input type="range" id="arm" min="0" max="100"></label>
+      <label>Slim waist<output id="o-waist"></output><small class="tip">Narrows the waist between the ribcage and hips.</small><input type="range" id="waist" min="0" max="120"></label>
+      <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances fullness.</small><input type="range" id="chest" min="-60" max="60"></label>
+      <label>Hips / Butt<output id="o-hip"></output><small class="tip">Left narrows the hips, right enhances curves.</small><input type="range" id="hip" min="-60" max="60"></label>
+      <label>Slim arms<output id="o-arm"></output><small class="tip">Slims the upper arms and forearms.</small><input type="range" id="arm" min="0" max="120"></label>
       <label>Slim legs<output id="o-leg"></output><small class="tip">Slims the thighs and calves.</small><input type="range" id="leg" min="0" max="100"></label>
       <label>Longer legs<output id="o-tall"></output><small class="tip">Gently lengthens the legs.</small><input type="range" id="tall" min="0" max="100"></label>
       <label>Shoulders<output id="o-shoulder"></output><small class="tip">Left narrows, right widens the shoulders.</small><input type="range" id="shoulder" min="-50" max="50"></label>
@@ -216,7 +216,9 @@ const ZH = {
   'Loading body detection…':'正在载入身体识别…', 'Looking for bodies…':'正在寻找身体…',
   'Body detection could not load. Untick and tick the box to try again.':'身体识别载入失败。取消勾选再重新勾选即可重试。',
   'No body found in this photo.':'这张照片里没有找到身体。', 'Found 1 body.':'找到 1 个人体。', 'Found {n} bodies.':'找到 {n} 个人体。',
-  'Found 1 body (side view – auto reshape reduced).':'找到 1 个人体（侧身 – 自动塑形已减弱）。',
+  'Found 1 body (side view – silhouette reshape active).':'找到 1 个人体（侧身 – 轮廓塑形已启用）。',
+  'Found {n} bodies (side views – silhouette reshape active).':'找到 {n} 个人体（侧身 – 轮廓塑形已启用）。',
+  'Found {n} bodies ({s} side-on – silhouette mode on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 轮廓塑形已启用）。',
   'Found {n} bodies (side views – auto reshape reduced).':'找到 {n} 个人体（侧身 – 自动塑形已减弱）。',
   'Found {n} bodies ({s} side-on – auto reshape reduced on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 自动塑形已减弱）。',
   'Brush size':'画笔大小', 'Reshape strength':'塑形强度', 'Undo':'撤销', 'Clear reshape':'清除塑形',
@@ -493,56 +495,100 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // Prefer a stable side vector: when shoulders are wide use them, otherwise fall back to image-horizontal
     float shW = (shL.x > -1e4 && shR.x > -1e4) ? length(shR - shL) : 0.;
     float hpW = (hpL.x > -1e4 && hpR.x > -1e4) ? length(hpR - hpL) : 0.;
+    bool sideOn = (shW < torH * .32 && hpW < torH * .28); // strong profile / ¾
     vec2 sd;
     if (shW > torH * .32) sd = normalize(shR - shL);
     else if (hpW > torH * .28) sd = normalize(hpR - hpL);
-    else sd = vec2(-ax.y, ax.x); // pure side view → use image-horizontal perpendicular
+    else sd = vec2(-ax.y, ax.x); // pure side view → image-horizontal perpendicular
     // keep sd roughly perpendicular to torso axis
     sd = normalize(sd - ax * dot(sd, ax));
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
     // ---- Waist (local ellipse around mid-torso) ----
+    // Stronger center pull (slider goes to 120%); steeper falloff so background moves much less.
     if (s1.x > 0.) {
-      vec2 wc = mix(shMid, hpMid, .58);
+      vec2 wc = mix(shMid, hpMid, .55);
       vec2 d = p - wc;
       float u = dot(d, sd), vax = dot(d, ax);
-      float rx = bodyW * .50, ry = torH * .26;
+      float rx = bodyW * (sideOn ? 0.58 : 0.44);
+      float ry = torH * (sideOn ? 0.28 : 0.24);
       float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
       if (q2 < 1.) {
         float k = 1. - q2;
-        disp += sd * (sign(u) * s1.x * .10 * bodyW * k * k * smoothstep(0., bodyW * .10, abs(u)));
+        float fall = k * k * k;
+        float strength = sideOn ? 0.17 : 0.13;
+        float away = smoothstep(0., bodyW * .06, abs(u));
+        disp += sd * (sign(u) * s1.x * strength * bodyW * fall * away);
       }
     }
 
-    // ---- Chest / Breast (two local blobs, only when we have a clear shoulder) ----
-    if (abs(s1.y) > 0. && shW > torH * .25) {
-      float cr = bodyW * .26;
-      for (int s = 0; s < 2; s++) {
-        vec2 side = s == 0 ? shL : shR;
-        if (side.x < -1e4) continue;
-        vec2 c = mix(shMid, side, .48) + ax * (torH * .24);
-        vec2 d = p - c; float r2 = dot(d, d) / (cr * cr);
-        if (r2 < 1.) { float k = 1. - r2; disp -= d * (s1.y * .20 * k * k); }
+    // ---- Chest / Breast ----
+    if (abs(s1.y) > 0.) {
+      if (sideOn) {
+        // Silhouette mode for pure side / strong ¾ views: pull the front/back of the upper torso
+        vec2 cc = mix(shMid, hpMid, .28);
+        vec2 d = p - cc;
+        float u = dot(d, sd), vax = dot(d, ax);
+        float rx = bodyW * .62, ry = torH * .22;
+        float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
+        if (q2 < 1.) {
+          float k = 1. - q2;
+          float fall = k * k * k;
+          disp += sd * (sign(u) * s1.y * 0.11 * bodyW * fall);
+        }
+      } else if (shW > torH * .25) {
+        float cr = bodyW * .22;
+        for (int s = 0; s < 2; s++) {
+          vec2 side = s == 0 ? shL : shR;
+          if (side.x < -1e4) continue;
+          vec2 c = mix(shMid, side, .48) + ax * (torH * .24);
+          vec2 d = p - c; float r2 = dot(d, d) / (cr * cr);
+          if (r2 < 1.) {
+            float k = 1. - r2;
+            float fall = k * k * k;
+            disp -= d * (s1.y * .24 * fall);
+          }
+        }
       }
     }
 
     // ---- Hips / Butt ----
-    if (abs(s1.z) > 0. && hpW > torH * .22) {
-      float hr = bodyW * .38;
-      for (int s = 0; s < 2; s++) {
-        vec2 side = s == 0 ? hpL : hpR;
-        if (side.x < -1e4) continue;
-        vec2 h = side + ax * (torH * .06);
-        vec2 d = p - h; float r2 = dot(d, d) / (hr * hr);
-        if (r2 < 1.) { float k = 1. - r2; disp -= d * (s1.z * .18 * k * k); }
+    if (abs(s1.z) > 0.) {
+      if (sideOn) {
+        // Silhouette mode: thin or enhance the hip/butt outline in profile
+        vec2 hc = mix(shMid, hpMid, .78);
+        vec2 d = p - hc;
+        float u = dot(d, sd), vax = dot(d, ax);
+        float rx = bodyW * .70, ry = torH * .26;
+        float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
+        if (q2 < 1.) {
+          float k = 1. - q2;
+          float fall = k * k * k;
+          disp += sd * (sign(u) * s1.z * 0.13 * bodyW * fall);
+        }
+      } else if (hpW > torH * .22) {
+        float hr = bodyW * .32;
+        for (int s = 0; s < 2; s++) {
+          vec2 side = s == 0 ? hpL : hpR;
+          if (side.x < -1e4) continue;
+          vec2 h = side + ax * (torH * .06);
+          vec2 d = p - h; float r2 = dot(d, d) / (hr * hr);
+          if (r2 < 1.) {
+            float k = 1. - r2;
+            float fall = k * k * k;
+            disp -= d * (s1.z * .22 * fall);
+          }
+        }
       }
     }
 
     // ---- Arms (always local segments – works on side views) ----
     if (s1.w > 0.) {
-      float armR = max(bodyW * .17, 12.);
-      disp += slimSeg(p, shL, elL, armR, s1.w) + slimSeg(p, elL, wrL, armR * .85, s1.w);
-      disp += slimSeg(p, shR, elR, armR, s1.w) + slimSeg(p, elR, wrR, armR * .85, s1.w);
+      float armR = max(bodyW * .15, 11.); // slightly tighter radius
+      // pass a bit more strength so 120 slider feels clearly stronger
+      float armAmt = s1.w * 1.15;
+      disp += slimSeg(p, shL, elL, armR, armAmt) + slimSeg(p, elL, wrL, armR * .85, armAmt);
+      disp += slimSeg(p, shR, elR, armR, armAmt) + slimSeg(p, elR, wrR, armR * .85, armAmt);
     }
 
     // ---- Legs (local segments) ----
@@ -576,6 +622,31 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         if (r2 < 1.) { float k = 1. - r2; disp -= sd * (sg * s2.z * .08 * bodyW * k * k); }
       }
     }
+
+    // Soft body mask: strongly reduce displacement outside a rough person silhouette.
+    // Combines torso distance with limb segment proximity so arms/legs stay free to move
+    // while background next to the body is heavily attenuated.
+    float bodyMask = 0.;
+    {
+      // Torso slab
+      vec2 dT = p - mix(shMid, hpMid, .5);
+      float uT = abs(dot(dT, sd)), vT = abs(dot(dT, ax));
+      float torso = 1. - smoothstep(bodyW * .55, bodyW * 1.15, uT) * smoothstep(torH * .55, torH * .85, vT);
+      bodyMask = max(bodyMask, torso);
+
+      // Limb proximity (arms + legs)
+      float limbR = bodyW * .28;
+      if (shL.x > -1e4 && elL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(shL, elL, .5))));
+      if (elL.x > -1e4 && wrL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, length(p - mix(elL, wrL, .5))));
+      if (shR.x > -1e4 && elR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(shR, elR, .5))));
+      if (elR.x > -1e4 && wrR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * .85, length(p - mix(elR, wrR, .5))));
+      if (hpL.x > -1e4 && knL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * 1.2, length(p - mix(hpL, knL, .5))));
+      if (knL.x > -1e4 && anL.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(knL, anL, .5))));
+      if (hpR.x > -1e4 && knR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR * 1.2, length(p - mix(hpR, knR, .5))));
+      if (knR.x > -1e4 && anR.x > -1e4) bodyMask = max(bodyMask, 1. - smoothstep(0., limbR, length(p - mix(knR, anR, .5))));
+    }
+    // Soft gate: keep full strength on the body, drop quickly outside
+    disp *= smoothstep(0.12, 0.55, bodyMask);
   }
   return uv + disp / res;
 }
@@ -879,22 +950,25 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
   const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30)};
   if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
-    const sc = lm.sideScale ?? 1; // reduce strength on detected side views
+    const sc = lm.sideScale ?? 1; // < 1 on strong side views
+    // Silhouette effects (waist / arms / legs / side-mode chest & hip) stay nearly full strength.
+    // Pure left/right width changes (frontal chest, hip, shoulder) stay reduced on side views.
+    const scSilhouette = Math.max(sc, 0.85);
+    const scWidth = sc;
     POSE_IDX.forEach((idx, j) => {
       const q = lm[idx];
-      // slightly more permissive visibility with the full model
       U.BP.set(q && (q.visibility ?? 1) > .22 ? [q.x, 1 - q.y] : [-100, -100], i * 24 + j * 2);
     });
     U.BS1.set([
-      (set.waist || 0) / 100 * sc,
-      (set.chest || 0) / 50 * sc,
-      (set.hip || 0) / 50 * sc,
-      (set.arm || 0) / 100 * sc
+      (set.waist || 0) / 100 * scSilhouette,
+      (set.chest || 0) / 50 * scWidth,
+      (set.hip || 0) / 50 * scWidth,
+      (set.arm || 0) / 100 * scSilhouette
     ], i * 4);
     U.BS2.set([
-      (set.leg || 0) / 100 * sc,
-      (set.tall || 0) / 100 * (sc > 0.5 ? sc : 0), // leg lengthening is especially fragile on side views
-      (set.shoulder || 0) / 50 * sc,
+      (set.leg || 0) / 100 * scSilhouette,
+      (set.tall || 0) / 100 * (sc > 0.5 ? sc : 0), // leg lengthening still fragile on side views
+      (set.shoulder || 0) / 50 * scWidth,
       1
     ], i * 4);
   });
@@ -1176,8 +1250,8 @@ function bodyNote() {
   const n = poses.length;
   if (!n) return T('No body found in this photo.');
   const sides = poses.filter(p => p.sideView).length;
-  if (sides === n) return n === 1 ? T('Found 1 body (side view – auto reshape reduced).') : tf('Found {n} bodies (side views – auto reshape reduced).', {n});
-  if (sides) return tf('Found {n} bodies ({s} side-on – auto reshape reduced on those).', {n, s: sides});
+  if (sides === n) return n === 1 ? T('Found 1 body (side view – silhouette reshape active).') : tf('Found {n} bodies (side views – silhouette reshape active).', {n});
+  if (sides) return tf('Found {n} bodies ({s} side-on – silhouette mode on those).', {n, s: sides});
   return n === 1 ? T('Found 1 body.') : tf('Found {n} bodies.', {n});
 }
 async function findPoses() {
