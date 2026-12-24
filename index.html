@@ -158,13 +158,14 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <label class="tick"><input type="checkbox" id="autobody">Auto body reshape</label>
     <p id="bnote" role="status">Finds shoulders, waist, chest, hips, arms and legs automatically.</p>
     <div id="bt" hidden>
-      <label>Slim waist<output id="o-waist"></output><small class="tip">Moves the outer tummy line in. Does not squash the middle.</small><input type="range" id="waist" min="0" max="120"></label>
-      <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances fullness.</small><input type="range" id="chest" min="-60" max="60"></label>
-      <label>Hips / Butt<output id="o-hip"></output><small class="tip">Left slims, right enhances. Works on frontal (hips) and side view (butt).</small><input type="range" id="hip" min="-60" max="60"></label>
+      <label>Tummy<output id="o-waist"></output><small class="tip">Slims the tummy. Moves the outer line, not the middle.</small><input type="range" id="waist" min="0" max="120"></label>
+      <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances.</small><input type="range" id="chest" min="-120" max="120"></label>
+      <label>Hips<output id="o-hip"></output><small class="tip">Left slims, right enhances the hips.</small><input type="range" id="hip" min="-120" max="120"></label>
+      <label>Butt<output id="o-butt"></output><small class="tip">Left slims, right enhances the butt. On side views this is the butt only.</small><input type="range" id="butt" min="-120" max="120"></label>
       <label>Slim arms<output id="o-arm"></output><small class="tip">Slims the upper arms and forearms.</small><input type="range" id="arm" min="0" max="120"></label>
-      <label>Slim legs<output id="o-leg"></output><small class="tip">Slims the thighs and calves.</small><input type="range" id="leg" min="0" max="100"></label>
-      <label>Longer legs<output id="o-tall"></output><small class="tip">Gently lengthens the legs.</small><input type="range" id="tall" min="0" max="100"></label>
-      <label>Shoulders<output id="o-shoulder"></output><small class="tip">Left narrows, right widens the shoulders.</small><input type="range" id="shoulder" min="-50" max="50"></label>
+      <label>Slim legs<output id="o-leg"></output><small class="tip">Slims the thighs and calves.</small><input type="range" id="leg" min="0" max="120"></label>
+      <label>Longer legs<output id="o-tall"></output><small class="tip">Gently lengthens the legs.</small><input type="range" id="tall" min="0" max="120"></label>
+      <label>Shoulders<output id="o-shoulder"></output><small class="tip">Left narrows, right widens the shoulders.</small><input type="range" id="shoulder" min="-120" max="120"></label>
     </div>
     <label class="tick"><input type="checkbox" id="liq">Reshape body &amp; photo (brush)<small class="tip">Drag directly on the photo to fine-tune any area. Turn off to press and hold for original.</small></label>
     <div id="liq-box" hidden>
@@ -213,7 +214,9 @@ const ZH = {
   'Straighten smile':'拉平微笑', 'Lifts the mouth corners on frontal faces so a slight frown looks more even.':'在正面人像上抬起嘴角，让轻微的下拉看起来更平整。',
   'Reshape body & photo (brush)':'身体与画面塑形（画笔）', 'Drag directly on the photo to fine-tune any area. Turn off to press and hold for original.':'直接在照片上拖动微调任意部位。关闭后可按住照片看原图。',
   'Auto body reshape':'自动身材塑形', 'Finds shoulders, waist, chest, hips, arms and legs automatically.':'自动识别肩部、腰部、胸部、臀部、手臂和腿部。',
-  'Slim waist':'瘦腰', 'Moves the outer tummy line in. Does not squash the middle.':'收窄腹部外轮廓，不会挤压中间。',
+  'Tummy':'腹部', 'Slims the tummy. Moves the outer line, not the middle.':'缩小腹部。移动外轮廓，不会挤压中间。',
+  'Hips':'胯部', 'Left slims, right enhances the hips.':'向左缩小胯部，向右增强。',
+  'Butt':'臀部', 'Left slims, right enhances the butt. On side views this is the butt only.':'向左缩小臀部，向右增强。侧身时只作用于臀部。',
   'Left slims, right enhances. Works on frontal (hips) and side view (butt).':'向左缩小，向右增强。正面作用于臀部宽度，侧身只作用于臀部。',
   'Chest / Breast':'胸部', 'Left reduces, right enhances fullness.':'向左收小，向右更丰满。',
   'Hips / Butt':'臀部 / 胯部', 'Left narrows the hips, right enhances curves.':'向左收窄胯部，向右更显曲线。',
@@ -432,7 +435,7 @@ const PALETTES = [
   {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
 const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile'];  // settings each face has for itself
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, smile:0, autobody:false, waist:0, chest:0, hip:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, smile:0, autobody:false, waist:0, chest:0, hip:0, butt:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
@@ -452,7 +455,8 @@ uniform sampler2D img, glow, mA, mB, mC, tWarp, person;   // mA: lips, blush, li
 uniform float on, warpOn, bodyOn;         // the arrays below hold one entry for each face
 uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
 uniform float SM[10];  // smile straighten amount per face
-uniform vec4 BP[24], BS1[4], BS2[4];      // body landmarks (4 bodies x 6 vec4) and body sliders
+uniform vec4 BP[24], BS1[4], BS2[4];
+uniform float BT[4];                        // butt, separate from hips
 //         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
 uniform vec2 crop, asp;            // asp: size relative to the short edge
@@ -483,7 +487,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
   vec2 p = uv * res, disp = vec2(0.);
   for (int i = 0; i < 4; i++) if (BS2[i].w > .5) {
     vec4 s1 = BS1[i], s2 = BS2[i];
-    if (s1.x == 0. && s1.y == 0. && s1.z == 0. && s1.w == 0. && s2.x == 0. && s2.y == 0. && s2.z == 0.) continue;
+    if (s1.x == 0. && s1.y == 0. && s1.z == 0. && s1.w == 0. && s2.x == 0. && s2.y == 0. && s2.z == 0. && BT[i] == 0.) continue;
     int b = i * 6;
     vec2 shL = BP[b].xy * res, shR = BP[b].zw * res, elL = BP[b+1].xy * res, elR = BP[b+1].zw * res;
     vec2 wrL = BP[b+2].xy * res, wrR = BP[b+2].zw * res, hpL = BP[b+3].xy * res, hpR = BP[b+3].zw * res;
@@ -626,23 +630,22 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       }
     }
 
-    // ---- Hips / Butt ----
+    // ---- Hips ----
     if (abs(s1.z) > 0.) {
       if (sideOn) {
-        // Butt band: starts at the shared tummy/butt edge (0.78) and covers the full butt
-        if (v > 0.78 && v < 1.22 && abs(u) < reach) {
+        if (v > 0.70 && v < 0.92 && abs(u) < reach) {
           float mHere = texture(person, uv).r;
           vec2 outUv = (p + sd * sign(u) * 14.0) / res;
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
-          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.85, abs(u)));
-          disp += sd * (sign(u) * s1.z * 0.26 * bodyW * max(edge, geo * 0.70) * limbKeep);
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.75, abs(u)));
+          float axis = smoothstep(0.0, bodyW * 0.10, abs(u));
+          disp += sd * (sign(u) * -s1.z * 0.24 * bodyW * max(edge, geo * 0.65) * axis * limbKeep);
         }
       } else {
-        // Frontal hips: move the outer hip line, not the center
         vec2 d = p - hpMid;
         float fu = dot(d, sd), fv = dot(d, ax);
-        float rx = bodyW * 0.95, ry = torH * 0.30;
+        float rx = bodyW * 0.95, ry = torH * 0.28;
         if (abs(fv) < ry && abs(fu) < rx) {
           float mHere = texture(person, uv).r;
           vec2 outUv = (p + sd * sign(fu) * 14.0) / res;
@@ -652,6 +655,34 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float band = 1.0 - smoothstep(0.6, 1.0, abs(fv) / ry);
           // negative slider slims (sample outward), positive enhances
           disp += sd * (sign(fu) * -s1.z * 0.22 * bodyW * max(sil, outer * 0.75) * band * limbKeep);
+        }
+      }
+    }
+
+    // ---- Butt (own slider) ----
+    if (abs(BT[i]) > 0.) {
+      if (sideOn) {
+        if (v > 0.90 && v < 1.25 && abs(u) < reach) {
+          float mHere = texture(person, uv).r;
+          vec2 outUv = (p + sd * sign(u) * 14.0) / res;
+          float mOut = texture(person, outUv).r;
+          float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.90, abs(u)));
+          float axis = smoothstep(0.0, bodyW * 0.10, abs(u));
+          disp += sd * (sign(u) * -BT[i] * 0.28 * bodyW * max(edge, geo * 0.70) * axis * limbKeep);
+        }
+      } else {
+        vec2 d = p - (hpMid + ax * torH * 0.12);
+        float fu = dot(d, sd), fv = dot(d, ax);
+        float rx = bodyW * 0.80, ry = torH * 0.22;
+        if (abs(fv) < ry && abs(fu) < rx) {
+          float mHere = texture(person, uv).r;
+          vec2 outUv = (p + sd * sign(fu) * 14.0) / res;
+          float mOut = texture(person, outUv).r;
+          float sil = smoothstep(0.15, 0.55, mHere) * (1.0 - smoothstep(0.05, 0.45, mOut));
+          float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
+          float axis = smoothstep(0.0, bodyW * 0.08, abs(fu));
+          disp += sd * (sign(fu) * -BT[i] * 0.20 * bodyW * max(sil, outer * 0.7) * axis * limbKeep);
         }
       }
     }
@@ -1057,7 +1088,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('fl', (set.flash || 0)/100); film.set('fcen', [...aim, reach]);
   film.set('on', +(set.touch && faces.some(f => f.on)));
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
-  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
+  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
   if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
     const sc = lm.sideScale ?? 1; // < 1 on strong side views
     // Silhouette effects (waist / arms / legs / side-mode chest & hip) stay nearly full strength.
@@ -1069,17 +1100,18 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
       U.BP.set(q && (q.visibility ?? 1) > .22 ? [q.x, 1 - q.y] : [-100, -100], i * 24 + j * 2);
     });
     U.BS1.set([
-      (set.waist || 0) / 100 * scSilhouette,
-      (set.chest || 0) / 50 * scWidth,
-      (set.hip || 0) / 50 * scWidth,
-      (set.arm || 0) / 100 * scSilhouette
+      (set.waist || 0) / 120 * scSilhouette,
+      (set.chest || 0) / 120 * scWidth,
+      (set.hip || 0) / 120 * scWidth,
+      (set.arm || 0) / 120 * scSilhouette
     ], i * 4);
     U.BS2.set([
-      (set.leg || 0) / 100 * scSilhouette,
-      (set.tall || 0) / 100 * (sc > 0.5 ? sc : 0), // leg lengthening still fragile on side views
-      (set.shoulder || 0) / 50 * scWidth,
+      (set.leg || 0) / 120 * scSilhouette,
+      (set.tall || 0) / 120 * (sc > 0.5 ? sc : 0),
+      (set.shoulder || 0) / 120 * scWidth,
       1
     ], i * 4);
+    U.BT[i] = (set.butt || 0) / 120 * scWidth;
   });
   faces.forEach((f, i) => {                                                     // untouched faces are listed too, so nothing spills onto them
     U.F.set([f.cx/src.width, 1-f.cy/src.height, f.w*.6, f.w*.035], i*4);
@@ -1105,7 +1137,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   });
   for (const n in U) {
     const loc = gl.getUniformLocation(film.p, n);
-    if (n === 'SM') gl.uniform1fv(loc, U[n]);
+    if (n === 'SM' || n === 'BT') gl.uniform1fv(loc, U[n]);
     else if (n === 'blush' || n === 'lid') gl.uniform3fv(loc, U[n]);
     else gl.uniform4fv(loc, U[n]);
   }
@@ -1479,7 +1511,7 @@ function sync() {
     for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','butt','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'butt' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
   for (const b of $('brands').children) b.setAttribute('aria-pressed', b.dataset.b === S.brand);
@@ -1589,7 +1621,7 @@ $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
 $('save').onclick = save;
 $('keep-x').onclick = () => { $('keep').hidden = true; };
 $('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch, autobody: S.autobody}; for (const f of faces) { f.s = pick(S); f.on = true; } warpStrokes = []; warpGrid.fill(0); uploadWarp(); paintMasks(); sync(); thumbs(); describe(); };
-for (const k of ['str','grain','warm','bri','flash','waist','chest','hip','arm','leg','tall','shoulder','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
+for (const k of ['str','grain','warm','bri','flash','waist','chest','hip','butt','arm','leg','tall','shoulder','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
 for (const k of FACE) if (k !== 'pal' && k !== 'mk') $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = +e.target.value; sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };
