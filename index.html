@@ -514,32 +514,35 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     sd = normalize(sd - ax * dot(sd, ax));
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
-    // Exclude arms and hands from torso bands. Radius follows each segment's own length
-    // so a longer arm gets a wider cut-out and a shorter arm stays tighter.
+    // Exclude arms and hands from torso bands. Upper arm is thicker so the chest band
+    // does not spill onto the arm near the shoulder.
     float limbExcl = 0.;
     if (shL.x > -1e4 && elL.x > -1e4) {
       vec2 ab = elL - shL; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
-      float r = max(len * 0.32, 14.);
+      float r = max(len * 0.48, 18.);
       float t = clamp(dot(p - shL, ab) / ab2, 0., 1.);
-      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.35, r, length(p - (shL + ab * t))));
+      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.25, r, length(p - (shL + ab * t))));
+      // extra cut around the shoulder so the chest band stops at the arm
+      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.3, r * 0.9, length(p - shL)));
     }
     if (elL.x > -1e4 && wrL.x > -1e4) {
       vec2 ab = wrL - elL; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
-      float r = max(len * 0.30, 12.);
+      float r = max(len * 0.34, 14.);
       float t = clamp(dot(p - elL, ab) / ab2, 0., 1.);
-      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.30, r, length(p - (elL + ab * t))));
+      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.25, r, length(p - (elL + ab * t))));
     }
     if (shR.x > -1e4 && elR.x > -1e4) {
       vec2 ab = elR - shR; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
-      float r = max(len * 0.32, 14.);
+      float r = max(len * 0.48, 18.);
       float t = clamp(dot(p - shR, ab) / ab2, 0., 1.);
-      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.35, r, length(p - (shR + ab * t))));
+      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.25, r, length(p - (shR + ab * t))));
+      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.3, r * 0.9, length(p - shR)));
     }
     if (elR.x > -1e4 && wrR.x > -1e4) {
       vec2 ab = wrR - elR; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
-      float r = max(len * 0.30, 12.);
+      float r = max(len * 0.34, 14.);
       float t = clamp(dot(p - elR, ab) / ab2, 0., 1.);
-      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.30, r, length(p - (elR + ab * t))));
+      limbExcl = max(limbExcl, 1.0 - smoothstep(r * 0.25, r, length(p - (elR + ab * t))));
     }
     // hands: size from the forearm so a bigger person gets a bigger hand cut-out
     if (wrL.x > -1e4) {
@@ -559,7 +562,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     float limbKeep = 1.0 - limbExcl;
 
     // Side view: each band covers that person's actual chest, tummy, and butt.
-    float chestH = torH * 0.42;
+    float chestH = torH * 0.36;
     float tummyH = torH * 0.40;
     float buttH  = torH * 0.50;   // full butt, not a thin strip
     float reach  = bodyW * 1.25;
@@ -599,7 +602,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Chest / Breast ----
     if (abs(s1.y) > 0.) {
       if (sideOn) {
-        vec2 cc = mix(shMid, hpMid, 0.32);
+        vec2 cc = mix(shMid, hpMid, 0.34);
         vec2 d = p - cc;
         float u = dot(d, sd), vax = dot(d, ax);
         if (abs(vax) < chestH && abs(u) < reach) {
@@ -608,7 +611,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
           float band = 1.0 - smoothstep(chestH * 0.55, chestH, abs(vax));
-          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.80, abs(u))) * band;
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.55, abs(u))) * band;
           disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge * band, geo * 0.60) * limbKeep);
         }
       } else if (shW > torH * .25) {
