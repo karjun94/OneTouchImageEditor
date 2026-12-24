@@ -561,27 +561,26 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     }
     float limbKeep = 1.0 - limbExcl;
 
-    // Side view: each band covers that person's actual chest, tummy, and butt.
-    float chestH = torH * 0.36;
-    float tummyH = torH * 0.40;
-    float buttH  = torH * 0.50;   // full butt, not a thin strip
-    float reach  = bodyW * 1.25;
+    // Pipeline:
+    // 1. Identify torso parts along the shoulder→hip axis. Bands share edges (no gaps).
+    //    chest 0.00–0.40, tummy 0.40–0.78, butt 0.78–1.22
+    // 2. Put the person mask on each part so the pull follows the real silhouette.
+    // 3. Cut arms and hands out as their own part so they are never in a torso band.
+    float v = dot(p - shMid, ax) / torH;          // 0 at shoulders, 1 at hips
+    float u = dot(p - shMid, sd);
+    float reach = bodyW * 1.20;
 
-    // ---- Waist ----
+    // ---- Waist / Tummy ----
     if (s1.x > 0.) {
       if (sideOn) {
-        // Tummy only — sits above the hip, does not reach the butt
-        vec2 wc = mix(shMid, hpMid, 0.55);
-        vec2 d = p - wc;
-        float u = dot(d, sd), vax = dot(d, ax);
-        if (abs(vax) < tummyH && abs(u) < reach) {
+        // Tummy band shares its top edge with chest and bottom edge with butt
+        if (v > 0.40 && v < 0.78 && abs(u) < reach) {
           float mHere = texture(person, uv).r;
           vec2 outUv = (p + sd * sign(u) * 12.0) / res;
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
-          float band = 1.0 - smoothstep(tummyH * 0.55, tummyH, abs(vax));
-          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.20, bodyW * 0.70, abs(u))) * band;
-          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge * band, geo * 0.65) * limbKeep);
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.75, abs(u)));
+          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge, geo * 0.65) * limbKeep);
         }
       } else {
         // Frontal: cover the full tummy (肚腩), from below the chest to above the hips
@@ -602,17 +601,14 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Chest / Breast ----
     if (abs(s1.y) > 0.) {
       if (sideOn) {
-        vec2 cc = mix(shMid, hpMid, 0.34);
-        vec2 d = p - cc;
-        float u = dot(d, sd), vax = dot(d, ax);
-        if (abs(vax) < chestH && abs(u) < reach) {
+        // Chest band: shoulder to the shared chest/tummy edge at 0.40
+        if (v > 0.02 && v < 0.40 && abs(u) < reach) {
           float mHere = texture(person, uv).r;
           vec2 outUv = (p + sd * sign(u) * 12.0) / res;
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
-          float band = 1.0 - smoothstep(chestH * 0.55, chestH, abs(vax));
-          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.55, abs(u))) * band;
-          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge * band, geo * 0.60) * limbKeep);
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.55, abs(u)));
+          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge, geo * 0.60) * limbKeep);
         }
       } else if (shW > torH * .25) {
         float cr = bodyW * .28;
@@ -633,18 +629,14 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Hips / Butt ----
     if (abs(s1.z) > 0.) {
       if (sideOn) {
-        // Full butt — centered on the hip landmark so it covers the actual butt
-        vec2 hc = mix(shMid, hpMid, 0.95);
-        vec2 d = p - hc;
-        float u = dot(d, sd), vax = dot(d, ax);
-        if (abs(vax) < buttH && abs(u) < reach) {
+        // Butt band: starts at the shared tummy/butt edge (0.78) and covers the full butt
+        if (v > 0.78 && v < 1.22 && abs(u) < reach) {
           float mHere = texture(person, uv).r;
           vec2 outUv = (p + sd * sign(u) * 14.0) / res;
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
-          float band = 1.0 - smoothstep(buttH * 0.60, buttH, abs(vax));
-          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.85, abs(u))) * band;
-          disp += sd * (sign(u) * s1.z * 0.26 * bodyW * max(edge * band, geo * 0.70) * limbKeep);
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.85, abs(u)));
+          disp += sd * (sign(u) * s1.z * 0.26 * bodyW * max(edge, geo * 0.70) * limbKeep);
         }
       } else {
         // Frontal: slim or enhance the hips across the full hip width
