@@ -452,7 +452,8 @@ in vec2 p; out vec2 v; void main(){ v = p*.5+.5; gl_Position = vec4(p,0,1); }`;
 const FS = `#version 300 es
 precision highp float;
 in vec2 v; out vec4 o;
-uniform sampler2D img, glow, mA, mB, mC, tWarp, person, dField;
+uniform sampler2D img, glow, mA, mB, mC, tWarp, person;
+uniform highp sampler2D dField;
 uniform float on, warpOn, bodyOn, dbg;         // dbg: 1 = fold view, 2 = weight view
 uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
 uniform float SM[10];  // smile straighten amount per face
@@ -537,6 +538,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
     float probe = max(bodyW * 0.10, 2.0);
+    float Aloc = bodyW * 0.22 * (abs(s1.x) + abs(s1.y) + abs(s1.z) + abs(BT[i]) + abs(s2.z));
     float limbExcl = 0.;
     if (shL.x > -1e4 && elL.x > -1e4) {
       vec2 ab = elL - shL; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
@@ -544,26 +546,26 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float t = clamp(dot(p - shL, ab) / ab2, 0., 1.);
       limbExcl = max(limbExcl, 1.0 - nearFade(length(p - (shL + ab * t)) - r * 0.25, max(r * 0.75, 2.2 * bodyW * 0.22)));
       // extra cut around the shoulder so the chest band stops at the arm
-      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - shL) - r * 0.2, max(r * 0.6, probe)));
+      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - shL) - r * 0.2, max(r * 0.6, 2.2 * Aloc)));
     }
     if (elL.x > -1e4 && wrL.x > -1e4) {
       vec2 ab = wrL - elL; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
       float r = max(len * 0.34, 14.);
       float t = clamp(dot(p - elL, ab) / ab2, 0., 1.);
-      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - (elL + ab * t)) - r * 0.25, max(r * 0.75, probe)));
+      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - (elL + ab * t)) - r * 0.25, max(r * 0.75, 2.2 * Aloc)));
     }
     if (shR.x > -1e4 && elR.x > -1e4) {
       vec2 ab = elR - shR; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
       float r = max(len * 0.32, 14.);
       float t = clamp(dot(p - shR, ab) / ab2, 0., 1.);
-      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - (shR + ab * t)) - r * 0.25, max(r * 0.75, probe)));
-      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - shR) - r * 0.2, max(r * 0.6, probe)));
+      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - (shR + ab * t)) - r * 0.25, max(r * 0.75, 2.2 * Aloc)));
+      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - shR) - r * 0.2, max(r * 0.6, 2.2 * Aloc)));
     }
     if (elR.x > -1e4 && wrR.x > -1e4) {
       vec2 ab = wrR - elR; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
       float r = max(len * 0.34, 14.);
       float t = clamp(dot(p - elR, ab) / ab2, 0., 1.);
-      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - (elR + ab * t)) - r * 0.25, max(r * 0.75, probe)));
+      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - (elR + ab * t)) - r * 0.25, max(r * 0.75, 2.2 * Aloc)));
     }
     // hands: size from the forearm so a bigger person gets a bigger hand cut-out
     if (wrL.x > -1e4) {
@@ -571,19 +573,19 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float handR = max(fore * 0.38, bodyW * 0.12);
       vec2 dir = (elL.x > -1e4) ? normalize(wrL - elL) : vec2(0., 1.);
       vec2 handC = wrL + dir * handR * 0.55;
-      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - handC) - handR * 0.25, max(handR * 0.75, probe)));
+      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - handC) - handR * 0.25, max(handR * 0.75, 2.2 * Aloc)));
     }
     if (wrR.x > -1e4) {
       float fore = (elR.x > -1e4) ? length(wrR - elR) : bodyW * 0.4;
       float handR = max(fore * 0.38, bodyW * 0.12);
       vec2 dir = (elR.x > -1e4) ? normalize(wrR - elR) : vec2(0., 1.);
       vec2 handC = wrR + dir * handR * 0.55;
-      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - handC) - handR * 0.25, max(handR * 0.75, probe)));
+      limbExcl = max(limbExcl, 1.0 - nearFade(length(p - handC) - handR * 0.25, max(handR * 0.75, 2.2 * Aloc)));
     }
     float limbKeep = 1.0 - limbExcl;
     float v = dot(p - shMid, ax) / torH;
     float u = dot(p - shMid, sd);
-    float dOut = textureLod(dField, uv, 0.).r;
+    float dOut = textureLod(dField, uv, 0.).r * res.x;
     float reachW = 1.0 - smoothstep(bodyW * 0.90, bodyW * 1.40, abs(u));
     vec2 torso = vec2(0.), limbs = vec2(0.);
 
@@ -592,7 +594,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       if (sideMix > 0.01) {
         float band = smoothstep(0.34, 0.42, v) * (1.0 - smoothstep(0.88, 0.98, v));
         if (band > 0.) {
-          float W = max(probe, 2.2 * abs(s1.x) * 0.28 * bodyW * band);
+          float W = max(probe, 2.2 * Aloc);
           float edge = 1.0 - smoothstep(0., W, abs(dOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.75, abs(u)));
           float amp = s1.x * 0.28 * bodyW * max(edge * 0.7, geo * 0.65);
@@ -608,7 +610,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float band = 1.0 - smoothstep(0.55, 1.0, abs(fv) / ry);
         float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
         if (band > 0. && edgeF > 0.) {
-          float W = max(probe, 2.2 * abs(s1.x) * 0.22 * bodyW);
+          float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
           float amp = s1.x * 0.22 * bodyW * max(sil * 0.7, outer * 0.75);
@@ -623,7 +625,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       if (sideMix > 0.01) {
         float band = smoothstep(0.0, 0.08, v) * (1.0 - smoothstep(0.34, 0.44, v));
         if (band > 0.) {
-          float W = max(probe, 2.2 * abs(s1.y) * 0.24 * bodyW * band);
+          float W = max(probe, 2.2 * Aloc);
           float edge = 1.0 - smoothstep(0., W, abs(dOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.55, abs(u)));
           float amp = -s1.y * 0.24 * bodyW * max(edge * 0.7, geo * 0.60);
@@ -651,7 +653,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       if (sideMix > 0.01) {
         float band = smoothstep(0.56, 0.68, v) * (1.0 - smoothstep(0.92, 1.04, v));
         if (band > 0.) {
-          float W = max(probe, 2.2 * abs(s1.z) * 0.24 * bodyW * band);
+          float W = max(probe, 2.2 * Aloc);
           float edge = 1.0 - smoothstep(0., W, abs(dOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.75, abs(u)));
           float amp = -s1.z * 0.24 * bodyW * max(edge * 0.7, geo * 0.65);
@@ -666,7 +668,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
         float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
         if (band > 0. && edgeF > 0.) {
-          float W = max(probe, 2.2 * abs(s1.z) * 0.22 * bodyW);
+          float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
           float amp = -s1.z * 0.22 * bodyW * max(sil * 0.7, outer * 0.75);
@@ -681,7 +683,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       if (sideMix > 0.01) {
         float band = smoothstep(0.82, 0.94, v) * (1.0 - smoothstep(1.32, 1.48, v));
         if (band > 0.) {
-          float W = max(probe, 2.2 * abs(BT[i]) * 0.28 * bodyW * band);
+          float W = max(probe, 2.2 * Aloc);
           float edge = 1.0 - smoothstep(0., W, abs(dOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.90, abs(u)));
           float amp = -BT[i] * 0.28 * bodyW * max(edge * 0.7, geo * 0.70);
@@ -696,7 +698,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
         float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
         if (band > 0. && edgeF > 0.) {
-          float W = max(probe, 2.2 * abs(BT[i]) * 0.20 * bodyW);
+          float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
           float amp = -BT[i] * 0.20 * bodyW * max(sil * 0.7, outer * 0.7);
@@ -776,7 +778,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float sg = sign(su);
         float sr = bodyW * 0.38;
         if (abs(sv) < torH * 0.22 && abs(su) < sr) {
-          float W = max(probe, 2.2 * abs(s2.z) * 0.16 * bodyW);
+          float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(su) / sr);
           float edgeF = 1.0 - smoothstep(0.30, 1.0, abs(su) / sr);
@@ -1047,7 +1049,7 @@ function uploadDist(mask) {
     if (x < w-1) dist[i] = Math.min(dist[i], dist[i+1] + 1);
     if (y < h-1) dist[i] = Math.min(dist[i], dist[i+w] + 1);
   }
-  const scale = Math.max(mask.width, mask.height) / 256;
+  const scale = 1.0 / w;
   const out = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) {
     const s = inside[i] ? 1 : -1;
@@ -1055,7 +1057,7 @@ function uploadDist(mask) {
   }
   gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tDist);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, out);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.FLOAT, out);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   for (const a of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, a, gl.CLAMP_TO_EDGE);
@@ -1153,7 +1155,7 @@ function analyse() {
 /* ---------- Rendering: one path for thumbnails, preview and export ---------- */
 const lookNow = () => LOOKS.find(l => l.id === (S.look === 'auto' ? info.pick[0] : S.look));
 let viewRect = {ps:0, pt:0, w:1, h:1, crop:[1,1]};
-function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 16.5e6, ratio, warp = true} = {}) {
+function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 16.5e6, ratio, warp = true, dbg = 0} = {}) {
   if (L.plain) set = {...set, str: 0, grain: 0, bal: false};
   let W = src.width, H = src.height;
   if (frame === 'square') W = H = Math.min(W, H);
@@ -1178,6 +1180,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('fl', (set.flash || 0)/100); film.set('fcen', [...aim, reach]);
   film.set('on', +(set.touch && faces.some(f => f.on)));
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
+  film.set('dbg', dbg);
   const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
   if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
     const sc = lm.sideScale ?? 1; // < 1 on strong side views
@@ -1620,7 +1623,7 @@ function startPoses() { if (S.autobody && !poses.done) poseJob = findPoses(); }
 let raw = 0, queued = 0;
 let ready = null;                                                               // a finished photo waiting for one more tap (phones)
 function draw() { if (ready) { ready = null; $('save').disabled || ($('save').textContent = T('Save photo')); }   // the picture changed, so that copy is stale
-  if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (info) compose($('view'), lookNow(), 1500, {frame: frameNow(), raw}); }); }
+  if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (info) compose($('view'), lookNow(), 1500, {frame: frameNow(), raw, dbg: $('debug').checked ? 1 : 0}); }); }
 function thumbs() {
   for (const b of $('looks').children) {
     const L = LOOKS.find(l => l.id === (b.dataset.id === 'auto' ? info.pick[0] : b.dataset.id));
@@ -1658,6 +1661,7 @@ function sync() {
 function loaded() {
   photoNo++; faces = []; cur = 0; body = null; poses = []; warpStrokes = []; warpGrid.fill(0); uploadWarp();
   const blank = document.createElement('canvas'); blank.width = blank.height = 2; upload(6, tPerson, blank);
+  const zero = new Float32Array(4); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tDist); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 2, 2, 0, gl.RED, gl.FLOAT, zero);
   $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : T('Finds each face, then adds makeup and gentle retouching.');
   $('bnote').textContent = S.autobody ? '' : T('Finds shoulders, waist, chest, hips, arms and legs automatically.');
   analyse(); paintMasks(); upload(0, tImg, src); upload(1, tGlow, info.glow);
@@ -1759,7 +1763,8 @@ $('save').onclick = save;
 $('keep-x').onclick = () => { $('keep').hidden = true; };
 $('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch, autobody: S.autobody}; for (const f of faces) { f.s = pick(S); f.on = true; } warpStrokes = []; warpGrid.fill(0); uploadWarp(); paintMasks(); sync(); thumbs(); describe(); };
 for (const k of ['str','grain','warm','bri','flash','waist','chest','hip','butt','lift','arm','leg','tall','shoulder','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
-$('debug').onchange = () => { film.set('dbg', $('debug').checked ? 1 : 0); draw(); };
+$('debug').onchange = () => draw();
+$('debug').parentNode.hidden = !new URLSearchParams(location.search).has('debug');
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
 for (const k of FACE) if (k !== 'pal' && k !== 'mk') $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = +e.target.value; sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };
