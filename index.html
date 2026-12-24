@@ -162,6 +162,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
       <label>Chest / Breast<output id="o-chest"></output><small class="tip">Left reduces, right enhances.</small><input type="range" id="chest" min="-120" max="120"></label>
       <label>Hips<output id="o-hip"></output><small class="tip">Left slims, right enhances the hips.</small><input type="range" id="hip" min="-120" max="120"></label>
       <label>Butt<output id="o-butt"></output><small class="tip">Left slims, right enhances the butt. On side views this is the butt only.</small><input type="range" id="butt" min="-120" max="120"></label>
+      <label>Butt lift<output id="o-lift"></output><small class="tip">Lifts the butt up. Does nothing at 0.</small><input type="range" id="lift" min="0" max="120"></label>
       <label class="check"><input type="checkbox" id="debug"> Fold view</label>
       <label>Slim arms<output id="o-arm"></output><small class="tip">Slims the upper arms and forearms.</small><input type="range" id="arm" min="0" max="120"></label>
       <label>Slim legs<output id="o-leg"></output><small class="tip">Slims the thighs and calves.</small><input type="range" id="leg" min="0" max="120"></label>
@@ -218,7 +219,7 @@ const ZH = {
   'Tummy':'腹部', 'Slims the tummy. Moves the outer line, not the middle.':'缩小腹部。移动外轮廓，不会挤压中间。',
   'Hips':'胯部', 'Left slims, right enhances the hips.':'向左缩小胯部，向右增强。',
   'Butt':'臀部', 'Left slims, right enhances the butt. On side views this is the butt only.':'向左缩小臀部，向右增强。侧身时只作用于臀部。',
-  'Butt lift':'提臀', 'Lifts the butt up. Does nothing at 0.':'向上提臀。在 0 时没有变化。',
+  'Butt lift':'提臀', 'Fold view':'折叠视图', 'Lifts the butt up. Does nothing at 0.':'向上提臀。在 0 时没有变化。',
   'Chest / Breast':'胸部', 'Left reduces, right enhances.':'向左收小，向右增强。',
   'Slim arms':'瘦手臂', 'Slims the upper arms and forearms.':'收细大臂和小臂。',
   'Slim legs':'瘦腿', 'Slims the thighs and calves.':'收细大腿和小腿。',
@@ -535,6 +536,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     vec2 sd = vec2(-ax.y, ax.x);                    // the only perpendicular; the shoulder line cannot change it
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
+    float probe = max(bodyW * 0.10, 2.0);
     float limbExcl = 0.;
     if (shL.x > -1e4 && elL.x > -1e4) {
       vec2 ab = elL - shL; float len = length(ab); float ab2 = max(dot(ab, ab), 1.);
@@ -581,7 +583,6 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     float limbKeep = 1.0 - limbExcl;
     float v = dot(p - shMid, ax) / torH;
     float u = dot(p - shMid, sd);
-    float probe = max(bodyW * 0.10, 2.0);
     float dOut = textureLod(dField, uv, 0.).r;
     float reachW = 1.0 - smoothstep(bodyW * 0.90, bodyW * 1.40, abs(u));
     vec2 torso = vec2(0.), limbs = vec2(0.);
