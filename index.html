@@ -513,6 +513,21 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     sd = normalize(sd - ax * dot(sd, ax));
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
+    // Exclude hands from torso pulls (wrists + a bit past them)
+    float handExcl = 0.;
+    float handR = max(bodyW * 0.24, 20.);
+    if (wrL.x > -1e4) {
+      vec2 dir = (elL.x > -1e4) ? normalize(wrL - elL) : vec2(0., 1.);
+      vec2 handC = wrL + dir * handR * 0.45;
+      handExcl = max(handExcl, 1.0 - smoothstep(handR * 0.25, handR, length(p - handC)));
+    }
+    if (wrR.x > -1e4) {
+      vec2 dir = (elR.x > -1e4) ? normalize(wrR - elR) : vec2(0., 1.);
+      vec2 handC = wrR + dir * handR * 0.45;
+      handExcl = max(handExcl, 1.0 - smoothstep(handR * 0.25, handR, length(p - handC)));
+    }
+    float handKeep = 1.0 - handExcl;
+
     // Dynamic band sizes from this person's torso (not fixed pixels)
     float chestH = torH * 0.32;   // taller band
     float waistH = torH * 0.34;
@@ -532,7 +547,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
           float band = 1.0 - smoothstep(waistH * 0.45, waistH, abs(vax));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.20, bodyW * 0.70, abs(u))) * band;
-          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge * band, geo * 0.65));
+          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge * band, geo * 0.65) * handKeep);
         }
       } else {
         vec2 wc = mix(shMid, hpMid, 0.55);
@@ -544,7 +559,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float k = 1. - q2;
           float fall = k * k * k;
           float away = smoothstep(0., bodyW * .05, abs(u));
-          disp += sd * (sign(u) * s1.x * 0.13 * bodyW * fall * away);
+          disp += sd * (sign(u) * s1.x * 0.13 * bodyW * fall * away * handKeep);
         }
       }
     }
@@ -562,7 +577,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
           float band = 1.0 - smoothstep(chestH * 0.45, chestH, abs(vax));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.65, abs(u))) * band;
-          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge * band, geo * 0.60));
+          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge * band, geo * 0.60) * handKeep);
         }
       } else if (shW > torH * .25) {
         float cr = bodyW * .28;
@@ -574,7 +589,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           if (r2 < 1.) {
             float k = 1. - r2;
             float fall = k * k * k;
-            disp -= d * (s1.y * .24 * fall);
+            disp -= d * (s1.y * .24 * fall * handKeep);
           }
         }
       }
@@ -593,7 +608,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
           float band = 1.0 - smoothstep(hipH * 0.45, hipH, abs(vax));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.70, abs(u))) * band;
-          disp += sd * (sign(u) * s1.z * 0.22 * bodyW * max(edge * band, geo * 0.60));
+          disp += sd * (sign(u) * s1.z * 0.22 * bodyW * max(edge * band, geo * 0.60) * handKeep);
         }
       } else if (hpW > torH * .22) {
         float hr = bodyW * .40;
@@ -605,7 +620,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           if (r2 < 1.) {
             float k = 1. - r2;
             float fall = k * k * k;
-            disp -= d * (s1.z * .22 * fall);
+            disp -= d * (s1.z * .22 * fall * handKeep);
           }
         }
       }
