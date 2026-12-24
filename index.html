@@ -224,9 +224,9 @@ const ZH = {
   'Loading body detection…':'正在载入身体识别…', 'Looking for bodies…':'正在寻找身体…',
   'Body detection could not load. Untick and tick the box to try again.':'身体识别载入失败。取消勾选再重新勾选即可重试。',
   'No body found in this photo.':'这张照片里没有找到身体。', 'Found 1 body.':'找到 1 个人体。', 'Found {n} bodies.':'找到 {n} 个人体。',
-  'Found 1 body (side view – mask silhouette active).':'找到 1 个人体（侧身 – 蒙版轮廓塑形已启用）。',
-  'Found {n} bodies (side views – mask silhouette active).':'找到 {n} 个人体（侧身 – 蒙版轮廓塑形已启用）。',
-  'Found {n} bodies ({s} side-on – mask silhouette on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 蒙版轮廓塑形已启用）。',
+  'Found 1 body (side view – person outline active).':'找到 1 个人体（侧身 – 人体轮廓塑形已启用）。',
+  'Found {n} bodies (side views – person outline on those).':'找到 {n} 个人体（侧身 – 人体轮廓塑形已启用）。',
+  'Found {n} bodies ({s} side-on – person outline on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 人体轮廓塑形已启用）。',
   'Found {n} bodies ({s} side-on – silhouette mode on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 轮廓塑形已启用）。',
   'Found {n} bodies (side views – auto reshape reduced).':'找到 {n} 个人体（侧身 – 自动塑形已减弱）。',
   'Found {n} bodies ({s} side-on – auto reshape reduced on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 自动塑形已减弱）。',
@@ -504,7 +504,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // Prefer a stable side vector: when shoulders are wide use them, otherwise fall back to image-horizontal
     float shW = (shL.x > -1e4 && shR.x > -1e4) ? length(shR - shL) : 0.;
     float hpW = (hpL.x > -1e4 && hpR.x > -1e4) ? length(hpR - hpL) : 0.;
-    bool sideOn = (shW < torH * .32 && hpW < torH * .28); // strong profile / ¾
+    bool sideOn = (shW < torH * .32 && hpW < torH * .32); // same ratio as the script
     vec2 sd;
     if (shW > torH * .32) sd = normalize(shR - shL);
     else if (hpW > torH * .28) sd = normalize(hpR - hpL);
@@ -1361,31 +1361,40 @@ async function getSegm() {
 }
 async function findBody() {
   const no = photoNo;
-  const needForReshape = S.autobody && poses.some(p => p.sideView);
-  if ((!S.body && !needForReshape) || !S.touch || !faces.length || body) return;
+  // Person outline for reshape: not skin-only, and not tied to face detection.
+  if (!S.autobody || body) return;
   try {
     segm ||= await (segLoading ||= getSegm().finally(() => segLoading = null));
     if (no !== photoNo) return;
-    const W = src.width, H = src.height, k = Math.min(1, 1024/Math.max(W, H)), out = document.createElement('canvas'); out.width = Math.round(W*k); out.height = Math.round(H*k);
-    const x = out.getContext('2d'); x.globalCompositeOperation = 'lighten';
-    for (const f of faces) {
-      const x0 = clamp(f.cx-7*f.w, 0, W), x1 = clamp(f.cx+7*f.w, 0, W), y0 = clamp(f.cy-5*f.w, 0, H), y1 = clamp(f.cy+13*f.w, 0, H), w = x1-x0, h = y1-y0, z = Math.min(1, 512/Math.max(w, h));
-      const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(w*z)); c.height = Math.max(8, Math.round(h*z)); c.getContext('2d').drawImage(src, x0, y0, w, h, 0, 0, c.width, c.height);
-      const res = segm.segment(c), m = res.confidenceMasks[2], d = m.getAsFloat32Array(), img = new ImageData(m.width, m.height);
-      for (let i = 0; i < d.length; i++) { img.data[i*4] = 255*clamp((d[i]-.25)/.45, 0, 1); img.data[i*4+2] = 255; img.data[i*4+3] = 255*clamp((d[i]-.35)/.4, 0, 1); }
-      const t = document.createElement('canvas'); t.width = m.width; t.height = m.height; t.getContext('2d').putImageData(img, 0, 0); res.close();
-      x.drawImage(t, x0*k, y0*k, w*k, h*k);
-      await new Promise(r => setTimeout(r)); if (no !== photoNo) return;
+    const W = src.width, H = src.height, k = Math.min(1, 768/Math.max(W, H));
+    const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(W*k)); c.height = Math.max(8, Math.round(H*k));
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const res = segm.segment(c);
+    // Class 0 is background. Person outline = everything else (hair, skin, face, clothes).
+    // Class 2 is body skin, kept in blue for the makeup "include body skin" path.
+    const bg = res.confidenceMasks[0].getAsFloat32Array();
+    const skin = res.confidenceMasks[2] ? res.confidenceMasks[2].getAsFloat32Array() : null;
+    const img = new ImageData(res.confidenceMasks[0].width, res.confidenceMasks[0].height);
+    for (let i = 0; i < bg.length; i++) {
+      const person = clamp((1 - bg[i] - 0.2) / 0.5, 0, 1);
+      const sk = skin ? clamp((skin[i] - 0.25) / 0.45, 0, 1) : 0;
+      img.data[i*4] = 255 * person;
+      img.data[i*4+2] = 255 * sk;
+      img.data[i*4+3] = 255;
     }
+    const t = document.createElement('canvas'); t.width = img.width; t.height = img.height;
+    t.getContext('2d').putImageData(img, 0, 0); res.close();
+    const out = document.createElement('canvas'); out.width = c.width; out.height = c.height;
+    out.getContext('2d').drawImage(t, 0, 0, out.width, out.height);
+    if (no !== photoNo) return;
     body = out;
-    // Always upload the person mask for side-view reshape (red channel). Makeup still only uses blue when the checkbox is on.
     upload(6, tPerson, body);
     paintMasks(); draw();
   } catch (e) { console.error(e); }
 }
 function startFaces() { if (S.touch && !faces.done) job = findFaces().then(findBody); else if (S.touch) job = Promise.resolve(job).then(findBody); }
 
-let poses = [], poser, poseLoading, poseJob = Promise.resolve();
+let poses = [], poser, poseLoading, poseJob = Promise.resolve(), bodyJob = Promise.resolve();
 const POSE_IDX = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]; // L/R shoulder, elbow, wrist, hip, knee, ankle
 async function getPoser() {
   const at = f => new URL(f, document.baseURI).href;
@@ -1399,8 +1408,8 @@ function bodyNote() {
   const n = poses.length;
   if (!n) return T('No body found in this photo.');
   const sides = poses.filter(p => p.sideView).length;
-  if (sides === n) return n === 1 ? T('Found 1 body (side view – mask silhouette active).') : tf('Found {n} bodies (side views – mask silhouette active).', {n});
-  if (sides) return tf('Found {n} bodies ({s} side-on – mask silhouette on those).', {n, s: sides});
+  if (sides === n) return n === 1 ? T('Found 1 body (side view – person outline active).') : tf('Found {n} bodies (side views – person outline on those).', {n});
+  if (sides) return tf('Found {n} bodies ({s} side-on – person outline on those).', {n, s: sides});
   return n === 1 ? T('Found 1 body.') : tf('Found {n} bodies.', {n});
 }
 async function findPoses() {
@@ -1419,17 +1428,19 @@ async function findPoses() {
     }).map(lm => {
       // Detect strong side / profile views so we can dial down auto reshape
       const shL = lm[11], shR = lm[12], hpL = lm[23], hpR = lm[24];
-      const shDist = (shL && shR) ? Math.hypot(shL.x - shR.x, shL.y - shR.y) : 0;
-      const hpDist = (hpL && hpR) ? Math.hypot(hpL.x - hpR.x, hpL.y - hpR.y) : 0;
-      const torsoH = (shL && hpL) ? Math.hypot(shL.x - hpL.x, shL.y - hpL.y) :
-                     (shR && hpR) ? Math.hypot(shR.x - hpR.x, shR.y - hpR.y) : 0.3;
+      // Same test as the shader: pixel distances, ratio 0.32. Normalized
+      // landmarks are not square, so scale x by width and y by height.
+      const sx = src.width, sy = src.height;
+      const dist = (a, b) => (a && b) ? Math.hypot((a.x - b.x) * sx, (a.y - b.y) * sy) : 0;
+      const shDist = dist(shL, shR), hpDist = dist(hpL, hpR);
+      const torsoH = dist(shL, hpL) || dist(shR, hpR) || sy * 0.3;
       const width = Math.max(shDist, hpDist);
-      const sideView = width < torsoH * 0.38; // shoulders/hips almost stacked → side view
+      const sideView = width < torsoH * 0.32;
       return Object.assign(lm, { sideView, sideScale: sideView ? 0.35 : 1.0 });
     });
     poses.done = true;
     $('bnote').textContent = bodyNote(); sync();
-    if (poses.some(p => p.sideView) && !body) findBody();
+    if (!body) bodyJob = findBody();
   } catch (e) { console.error(e); if (no === photoNo) $('bnote').textContent = T('Body detection could not load. Untick and tick the box to try again.'); }
 }
 function startPoses() { if (S.autobody && !poses.done) poseJob = findPoses(); }
@@ -1538,7 +1549,7 @@ async function save() {
   if (ready) return share(ready);
   const b = $('save'); b.disabled = true; b.textContent = T('Saving…');
   try {
-    await Promise.all([job, poseJob]);                                           // never save before the faces and bodies are done
+    await Promise.all([job, poseJob, bodyJob]);                                  // wait for faces, poses, and the person mask
     const out = document.createElement('canvas');
     compose(out, lookNow(), 1e5, {frame: frameNow()});
     const w = out.width, h = out.height, blob = await new Promise(r => out.toBlob(r, 'image/jpeg', .93));
