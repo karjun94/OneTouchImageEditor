@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-check · One click film</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:24px auto;max-width:860px;padding:0 16px;color:#222;background:#fafafa}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:#555;margin:0 0 14px}
+.bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+button{font:inherit;padding:6px 14px;border:1px solid #999;border-radius:6px;background:#fff;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+ol{list-style:none;padding:0;margin:0 0 14px}
+li{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:7px 10px;border-bottom:1px solid #e4e4e4;background:#fff}
+li b{font-weight:600}
+li small{grid-column:2;color:#555}
+li i{font-style:normal;font-weight:700}
+.pass i{color:#1a7f37}.fail i{color:#c62828}.skip i,.wait i{color:#888}
+.fail{background:#fff4f3}
+#sum{font-weight:600;font-size:16px}
+#wrap{width:600px;height:450px;overflow:hidden;border:1px solid #ccc;background:#fff}
+#app{width:1200px;height:900px;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
+</style>
+</head>
+<body>
+<h1>Self-check</h1>
+<p class="lead">Opens the page in the frame below and checks colour, face touch-ups, body skin, Contour, Save and the Mandarin text.
+It only ticks the Auto body reshape box; it never moves a reshape dial. For local use: this file is not copied to the server.</p>
+<div class="bar">
+  <button id="run">Run again</button>
+  <label>Use another photo <input type="file" id="pick" accept="image/*"></label>
+  <span id="state"></span>
+</div>
+<ol id="list"></ol>
+<p id="sum"></p>
+<div id="wrap"><iframe id="app" title="Page being checked"></iframe></div>
+<script>
+'use strict';
+// Add ?page=deploy/site/index.html to check the built copy instead of index.html.
+const PAGE = new URL(new URLSearchParams(location.search).get('page') || 'index.html', location.href);
+const PHOTO = 'https://storage.googleapis.com/mediapipe-assets/business-person.png';   // anonymous sample portrait: clear face, bare neck and hands
+const MIN_SKIN = .5;      // "Include body skin" must change at least this share of the picture, in percent
+const MAX_IDLE = .3;      // a step that should change nothing may change at most this share, in percent
+
+const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
+const pct = x => x.toFixed(1) + '%';
+let photo = null, running = false, results = [];
+
+function row(name) {
+  const li = document.createElement('li'); li.className = 'wait';
+  li.innerHTML = '<i>…</i><b></b><small></small>'; li.children[1].textContent = name; $('list').append(li);
+  return (state, info = '') => {
+    li.className = state; li.children[0].textContent = {pass: '✓', fail: '✗', skip: '–'}[state]; li.children[2].textContent = info;
+    results.push({name, state, info});
+  };
+}
+async function check(name, fn) {
+  const done = row(name);
+  try { const r = await fn(); done(r.skip ? 'skip' : r.ok ? 'pass' : 'fail', r.info); }
+  catch (e) { done('fail', 'Stopped: ' + e.message); }
+}
+
+// Loads the page into the frame with four small changes made before its own script runs:
+// drawing no longer waits for the tab to be visible, script errors are collected, Save hands its file to the check instead of downloading it,
+// and settings go to a throwaway store that starts empty and in English, so a run never reads or changes the tester's own saved settings.
+async function boot() {
+  const html = await (await fetch(PAGE, {cache: 'no-store'})).text();
+  const first = `<base href="${new URL('.', PAGE).href}"><script>
+    window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 0);
+    { const m = new Map([['one-click-film-lang', 'en']]);
+      Object.defineProperty(window, 'localStorage', {configurable: true, value: {
+        getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); },
+        clear: () => m.clear(), key: i => [...m.keys()][i] ?? null, get length() { return m.size; }}}); }
+    window.__err = [];
+    addEventListener('error', e => __err.push(e.message));
+    addEventListener('unhandledrejection', e => __err.push(String(e.reason && e.reason.message || e.reason)));
+    window.__saved = []; window.__blobs = {};
+    { const make = URL.createObjectURL.bind(URL); URL.createObjectURL = b => { const u = make(b); __blobs[u] = {size: b.size, type: b.type}; return u; }; }
+    HTMLAnchorElement.prototype.click = function () { if (this.download) __saved.push({name: this.download, ...__blobs[this.href]}); else HTMLElement.prototype.click.call(this); };
+  <\/script>`;
+  const f = $('app');
+  await new Promise(r => { f.onload = r; f.srcdoc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + first) : first + html; });
+  return f.contentWindow;
+}
+
+async function run() {
+  if (running) return;
+  running = true; results = []; window.selfcheck = null;
+  $('list').innerHTML = ''; $('sum').textContent = ''; $('run').disabled = true; $('state').textContent = 'Running…'; document.title = 'Running · Self-check';
+  try {
+    if (!photo) { const r = await fetch(PHOTO).catch(() => null); if (!r || !r.ok) throw Error('Could not fetch the sample portrait. Choose a photo with a clear face and a bare neck or arm.'); photo = await r.blob(); }
+    const w = await boot(), d = w.document;
+    const el = id => { const e = d.getElementById(id); if (!e) throw Error(`#${id} is missing from the page`); return e; };
+    const grab = () => { const v = el('view'); return v.getContext('2d').getImageData(0, 0, v.width, v.height).data; };
+    const mark = () => { const p = grab(); let s = 0; for (let i = 0; i < p.length; i += 16) s = (s + p[i]*31 + p[i+1]*17 + p[i+2]) | 0; return s + ':' + p.length; };
+    const until = async (fn, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (fn()) return true; await sleep(150); } return !!fn(); };
+    const settle = async (min = 200) => {                                         // wait until the picture stops changing
+      await sleep(min);
+      for (let last = mark(), same = 0, t = Date.now(); Date.now() - t < 6000;) { await sleep(120); const m = mark(); if (m === last) { if (++same > 1) return; } else { same = 0; last = m; } }
+    };
+    // Share of pixels that differ, in percent, and how much lighter (+) or darker (−) those pixels became.
+    const diff = (a, b) => {
+      if (a.length !== b.length) return {share: 100, mean: 0};
+      let n = 0, sum = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 6) { n++; sum += a[i]+a[i+1]+a[i+2]-b[i]-b[i+1]-b[i+2]; }
+      return {share: n/(a.length/4)*100, mean: n ? sum/n/3 : 0};
+    };
+    const set = async (id, v) => { const e = el(id); e.value = v; e.dispatchEvent(new w.Event('input', {bubbles: true})); await settle(); };
+    const tick = async (id, on) => { const e = el(id); if (e.checked !== on) { e.click(); await settle(350); } };
+    // What the "Include body skin" box changes. The mask model loads late the first time, so keep trying for a while.
+    const bodySkin = async (patience = 0) => {
+      for (const t = Date.now();;) {
+        await tick('body', true); const on = grab(); await tick('body', false); const off = grab(); await tick('body', true);
+        const s = diff(on, off).share;
+        if (s >= MIN_SKIN || Date.now() - t > patience) return s;
+        await sleep(1500);
+      }
+    };
+    const contour = async () => { await set('sculpt', 0); const a = grab(); await set('sculpt', 100); const b = grab(); await set('sculpt', 0); return diff(b, a); };
+    const sameContour = (off, on) => ({
+      ok: off.share > .05 && Math.abs(on.share - off.share) <= Math.max(MAX_IDLE, off.share/4) && Math.abs(on.mean - off.mean) <= 6,
+      info: `Contour 100 changes ${pct(off.share)} of the picture by ${off.mean.toFixed(0)} levels with the body box off, and ${pct(on.share)} by ${on.mean.toFixed(0)} with it on. These must match: the body mask must not reach the contour mask.`
+    });
+    let face = false;
+    const needFace = fn => async () => face ? fn() : {skip: true, info: 'Needs a face on the test photo.'};
+
+    await check('The page loads with its looks', async () => {
+      const ok = await until(() => d.getElementById('looks') && el('looks').children.length >= 10 && el('view').width > 0 && !/Loading/.test(el('note').textContent), 20000);
+      await settle(400);
+      return {ok, info: `${el('looks').children.length} looks, picture ${el('view').width} × ${el('view').height}.`};
+    });
+    await check('Colour controls change the picture', async () => {
+      d.querySelector('#looks [data-id=original]').click(); await settle();
+      const a = grab(); await set('warm', 50); const b = grab(); await set('warm', 0); const c = grab();
+      const moved = diff(b, a).share, back = diff(c, a).share;
+      return {ok: moved > 20 && back < MAX_IDLE, info: `Warmth +50 changes ${pct(moved)} of the picture; back at 0 it differs by ${pct(back)}.`};
+    });
+    await check('A face is found on the test photo', async () => {
+      const before = mark(), dt = new w.DataTransfer();
+      dt.items.add(new w.File([photo], 'check.' + ((photo.type || 'image/jpeg').split('/')[1] || 'jpg'), {type: photo.type || 'image/jpeg'}));
+      el('file').files = dt.files; el('file').dispatchEvent(new w.Event('change'));
+      if (!await until(() => mark() !== before, 15000)) return {ok: false, info: 'The test photo did not open.'};
+      await settle(400); await tick('touch', true);
+      face = await until(() => el('who').children.length > 0, 60000);
+      if (face) { await settle(500); d.querySelector('#mk [data-id=none]').click(); await settle(); await set('eyes', 0); await set('sculpt', 0); }
+      return {ok: face, info: face ? `${el('who').children.length} face(s).` : el('pnote').textContent};
+    });
+    await check('Include body skin reaches the neck and hands (reshape box off)', needFace(async () => {
+      await tick('autobody', false); await set('face', 100); await set('smooth', 100);
+      const s = await bodySkin(40000);
+      return {ok: s >= MIN_SKIN, info: `With Brighten face and Smooth skin at 100, the box changes ${pct(s)} of the picture (needs ${MIN_SKIN}% or more).`};
+    }));
+    await check('Skin tone reaches body skin too', needFace(async () => {
+      await set('face', 0); await set('smooth', 0); await set('tone', 50);
+      const s = await bodySkin(); await set('tone', 0);
+      return {ok: s >= MIN_SKIN, info: `With Skin tone at +50, the box changes ${pct(s)} of the picture.`};
+    }));
+    await check('Contour shades the same area with and without the body mask', needFace(async () => {
+      await tick('body', false); const off = await contour(); await tick('body', true); const on = await contour();
+      return sameContour(off, on);
+    }));
+    await check('Ticking Auto body reshape with every dial at 0 changes nothing', needFace(async () => {
+      const dials = [...d.querySelectorAll('#bt input[type=range]')];
+      if (dials.some(i => +i.value !== 0)) return {skip: true, info: 'A reshape dial does not start at 0.'};
+      await tick('body', false); const before = grab();
+      await tick('autobody', true);
+      const found = await until(() => !el('bt').hidden, 45000); await settle(1500);
+      const s = diff(grab(), before).share; await tick('body', true);
+      return {ok: s < MAX_IDLE, info: `${found ? 'A body was found' : 'No body was found'}; the picture changed by ${pct(s)} (${dials.length} dials at 0).`};
+    }));
+    await check('Include body skin still works with the reshape box ticked', needFace(async () => {
+      await set('face', 100); await set('smooth', 100);
+      const s = await bodySkin(20000); await set('face', 0); await set('smooth', 0);
+      return {ok: s >= MIN_SKIN, info: `The box changes ${pct(s)} of the picture.`};
+    }));
+    await check('Contour is still unchanged by the body mask with the reshape box ticked', needFace(async () => {
+      await tick('body', false); const off = await contour(); await tick('body', true); const on = await contour();
+      await tick('autobody', false);
+      return sameContour(off, on);
+    }));
+    await check('Save produces a JPEG', async () => {
+      if (w.matchMedia('(pointer: coarse)').matches) return {skip: true, info: 'On a touch device Save opens the share sheet, which this check cannot press.'};
+      el('save').click();
+      const ok = await until(() => w.__saved.length > 0 && !el('save').disabled, 30000), s = w.__saved[0] || {};
+      return {ok: ok && /\.jpe?g$/.test(s.name) && s.type === 'image/jpeg' && s.size > 20000, info: ok ? `${s.name}, ${Math.round(s.size/1024)} KB, ${s.type}.` : 'Save did not finish.'};
+    });
+    await check('Nothing is left in English in Mandarin mode', async () => {
+      el('lang').click(); await sleep(400);
+      const left = new Set(), tw = d.createTreeWalker(d.body, w.NodeFilter.SHOW_TEXT);
+      while (tw.nextNode()) {
+        const p = tw.currentNode.parentElement, t = tw.currentNode.textContent.trim();
+        if (p && !p.closest('script,style,#looks,#brands,output,#lang') && /[A-Za-z]{4}/.test(t) && !/[\u4e00-\u9fff]/.test(t)) left.add(t.slice(0, 80));
+      }
+      el('lang').click(); await sleep(300);
+      return {ok: !left.size, info: left.size ? 'Not translated: ' + [...left].join(' | ') : 'Every label and tip has a Mandarin entry.'};
+    });
+    await check('No script errors', async () => ({ok: !w.__err.length, info: w.__err.slice(0, 4).join(' | ')}));
+  } catch (e) {
+    row('The self-check could not run')('fail', e.message);
+  } finally {
+    const n = s => results.filter(r => r.state === s).length, bad = n('fail');
+    $('sum').textContent = `${n('pass')} passed, ${bad} failed, ${n('skip')} skipped · ${PAGE.pathname}`;
+    $('sum').style.color = bad ? '#c62828' : '#1a7f37';
+    document.title = (bad ? `FAIL (${bad})` : 'PASS') + ' · Self-check';
+    window.selfcheck = {pass: !bad, page: PAGE.pathname, results};
+    $('state').textContent = 'Done'; $('run').disabled = false; running = false;
+  }
+}
+$('run').onclick = run;
+$('pick').onchange = e => { if (e.target.files[0]) { photo = e.target.files[0]; run(); } };
+run();
+</script>
+</body>
+</html>

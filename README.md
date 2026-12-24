@@ -20,9 +20,18 @@ Serve this folder with any static web server and open `index.html`:
 
 Face detection needs an internet connection the first time, to load one script from jsDelivr.
 
+## Check it
+
+`selfcheck.html` opens the page in a frame and runs twelve checks on it: the picture draws, a face is found, Include body skin and Contour behave, Save gives a JPEG, every label has a Mandarin entry, and there are no script errors. It never moves a reshape dial. With the server above running, open:
+
+    http://localhost:8770/selfcheck.html
+    http://localhost:8770/selfcheck.html?page=deploy/site/index.html
+
+The second address checks the built copy. The tab title ends as `PASS` or `FAIL (n)` after about a minute. The test photo is a MediaPipe sample portrait fetched from the internet; "Use another photo" takes one from disk instead. The check keeps its settings in memory, so your own saved settings are not touched, and the build does not copy this file to the server.
+
 ## Deploy
 
-`python deploy/build.py` writes a static copy to `deploy/site/` with a strict content security policy and an nginx snippet. `deploy/install.sh` installs that copy on an nginx server.
+`python deploy/build.py` writes a static copy to `deploy/site/` with a strict content security policy and an nginx snippet. `deploy/install.sh` installs that copy on an nginx server. Run the check on the built copy before installing: a shader that does not compile passes every other check here and leaves the page blank.
 
 ## Third-party files
 
