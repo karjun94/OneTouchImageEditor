@@ -483,9 +483,10 @@ vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt, float fadeA, float fade
   float halfW = max(r * 0.22, amp * 2.2);
   float mid = clamp(r * 0.50, halfW, r - halfW);
   float edge = smoothstep(mid - halfW, mid, dist) * (1.0 - smoothstep(mid, mid + halfW, dist));
-  // Free end fades outside the segment. Shared end hands over so the two weights sum to 1.
-  float wA = fadeA > 0.5 ? smoothstep(-0.16, 0., t) : clamp(t + 0.5, 0., 1.);
-  float wB = fadeB > 0.5 ? (1.0 - smoothstep(1.0, 1.16, t)) : clamp(1.5 - t, 0., 1.);
+  // Handover is one radius in pixels, the same on both segments. Free ends fade inside.
+  float hand = r / len;
+  float wA = fadeA > 0.5 ? smoothstep(0., 0.16, t) : clamp((t + hand) / (2. * hand), 0., 1.);
+  float wB = fadeB > 0.5 ? (1.0 - smoothstep(0.84, 1.0, t)) : clamp((1. + hand - t) / (2. * hand), 0., 1.);
   return perp * (sign(dot(p - closest, perp)) * amp * edge * wA * wB);
 }
 vec2 reshapeBodies(vec2 uv, vec2 res) {
@@ -583,7 +584,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.85, ry = torH * 0.50;
         float band = 1.0 - smoothstep(0.55, 1.0, abs(fv) / ry);
-        float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
+        float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
         if (band > 0. && edgeF > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(fu) * probe) / res, 0.).r;
@@ -611,20 +612,16 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         }
       }
       if (sideMix < 0.99 && shW > torH * .25) {
-        vec2 c = mix(shMid, hpMid, 0.28);
-        vec2 d = p - c;
-        float fu = dot(d, sd), fv = dot(d, ax);
-        float rx = bodyW * 0.70, ry = torH * 0.28;
-        float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
-        float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
-        if (band > 0. && edgeF > 0.) {
-          float mHere = textureLod(person, uv, 0.).r;
-          float mOut = textureLod(person, (p + sd * sign(fu) * probe) / res, 0.).r;
-          float sil = smoothstep(0.05, 0.80, mHere) * (1.0 - smoothstep(0.0, 0.70, mOut));
-          float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
-          float amp = -s1.y * 0.22 * bodyW * max(sil * 0.7, outer * 0.75);
-          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 2.2), abs(fu));
-          torso += sd * (sign(fu) * amp * band * edgeF * axis * (1.0 - sideMix));
+        float cr = bodyW * 0.22;
+        for (int s = 0; s < 2; s++) {
+          vec2 side = s == 0 ? shL : shR;
+          if (side.x < -1e4) continue;
+          vec2 c = mix(shMid, side, 0.32) + ax * (torH * 0.26);
+          vec2 d = p - c; float r2 = dot(d, d) / (cr * cr);
+          if (r2 < 1.) {
+            float k = 1. - r2;
+            torso -= d * (s1.y * 0.55 * k * k * limbKeep * (1.0 - sideMix));
+          }
         }
       }
     }
@@ -648,7 +645,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.90, ry = torH * 0.34;
         float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
-        float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
+        float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
         if (band > 0. && edgeF > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(fu) * probe) / res, 0.).r;
@@ -680,7 +677,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.75, ry = torH * 0.18;
         float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
-        float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(fu) / rx);
+        float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
         if (band > 0. && edgeF > 0.) {
           float mHere = textureLod(person, uv, 0.).r;
           float mOut = textureLod(person, (p + sd * sign(fu) * probe) / res, 0.).r;
@@ -710,24 +707,26 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float armRu = max(uLen * 0.28, 10.);
       float armRf = max(fLen * 0.26, 9.);
       float armAmt = s1.w;
-      limbs += slimSeg(p, shL, elL, armRu, armAmt, 1., 0.) + slimSeg(p, elL, wrL, armRf, armAmt, 0., 1.);
+      vec2 aL = slimSeg(p, shL, elL, armRu, armAmt, 1., 0.) + slimSeg(p, elL, wrL, armRf, armAmt, 0., 1.);
       uLen = (shR.x > -1e4 && elR.x > -1e4) ? length(elR - shR) : bodyW * 0.4;
       fLen = (elR.x > -1e4 && wrR.x > -1e4) ? length(wrR - elR) : uLen * 0.8;
       armRu = max(uLen * 0.28, 10.);
       armRf = max(fLen * 0.26, 9.);
-      limbs += slimSeg(p, shR, elR, armRu, armAmt, 1., 0.) + slimSeg(p, elR, wrR, armRf, armAmt, 0., 1.);
+      vec2 aR = slimSeg(p, shR, elR, armRu, armAmt, 1., 0.) + slimSeg(p, elR, wrR, armRf, armAmt, 0., 1.);
+      limbs += length(aL) > length(aR) ? aL : aR;
     }
 
     // ---- Legs: outer edge of each segment, sized from that segment ----
     if (s2.x > 0.) {
       float thL = (hpL.x > -1e4 && knL.x > -1e4) ? length(knL - hpL) : bodyW * 0.6;
       float cfL = (knL.x > -1e4 && anL.x > -1e4) ? length(anL - knL) : thL * 0.8;
-      limbs += slimSeg(p, hpL, knL, max(thL * 0.32, 14.), s2.x, 1., 0.);
-      limbs += slimSeg(p, knL, anL, max(cfL * 0.26, 11.), s2.x, 0., 1.);
+      vec2 legLv = slimSeg(p, hpL, knL, max(thL * 0.32, 14.), s2.x, 1., 0.)
+                + slimSeg(p, knL, anL, max(cfL * 0.26, 11.), s2.x, 0., 1.);
       float thR = (hpR.x > -1e4 && knR.x > -1e4) ? length(knR - hpR) : bodyW * 0.6;
       float cfR = (knR.x > -1e4 && anR.x > -1e4) ? length(anR - knR) : thR * 0.8;
-      limbs += slimSeg(p, hpR, knR, max(thR * 0.32, 14.), s2.x, 1., 0.);
-      limbs += slimSeg(p, knR, anR, max(cfR * 0.26, 11.), s2.x, 0., 1.);
+      vec2 legR = slimSeg(p, hpR, knR, max(thR * 0.32, 14.), s2.x, 1., 0.)
+                + slimSeg(p, knR, anR, max(cfR * 0.26, 11.), s2.x, 0., 1.);
+      limbs += length(legLv) > length(legR) ? legLv : legR;
     }
 
     // ---- Longer legs (vertical stretch along torso axis, only when both ankles exist) ----
@@ -758,7 +757,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float mOut = textureLod(person, outUv, 0.).r;
           float sil = smoothstep(0.15, 0.55, mHere) * (1.0 - smoothstep(0.05, 0.45, mOut));
           float outer = smoothstep(0.3, 0.9, abs(su) / sr);
-          float edgeF = 1.0 - smoothstep(0.75, 1.0, abs(su) / sr);
+          float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(su) / sr);
           float band = 1.0 - smoothstep(0.50, 1.0, abs(sv) / (torH * 0.22));
           torso += sd * (sg * -s2.z * 0.16 * bodyW * max(sil, outer * 0.7) * edgeF * band);
         }
@@ -773,7 +772,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float uT = abs(dot(dT, sd));
       float vUp = max(-dot(dT, ax), 0.), vDn = max(dot(dT, ax), 0.);
       float box = (1. - smoothstep(bodyW * .65, bodyW * 1.35, uT))
-                * (1. - smoothstep(torH * .45, torH * .70, vUp))
+                * (1. - smoothstep(torH * .75, torH * 1.00, vUp))
                 * (1. - smoothstep(torH * 1.05, torH * 1.30, vDn));
       bodyMask = max(bodyMask, box);
       float limbR = bodyW * .28;
