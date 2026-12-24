@@ -513,29 +513,32 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     sd = normalize(sd - ax * dot(sd, ax));
     float bodyW = max(max(shW, hpW * 1.1), torH * .42);
 
+    // Dynamic band sizes from this person's torso (not fixed pixels)
+    float chestH = torH * 0.32;   // taller band
+    float waistH = torH * 0.34;
+    float hipH   = torH * 0.36;
+    float reach  = bodyW * 0.95;  // wider horizontal reach
+
     // ---- Waist ----
     if (s1.x > 0.) {
       if (sideOn) {
-        // Mask-edge pull: only move pixels that sit on the body outline in the waist band
-        // Shifted lower so the band sits on the tummy, not the ribcage
         vec2 wc = mix(shMid, hpMid, 0.62);
         vec2 d = p - wc;
         float u = dot(d, sd), vax = dot(d, ax);
-        if (abs(vax) < torH * 0.22 && abs(u) < bodyW * 0.7) {
+        if (abs(vax) < waistH && abs(u) < reach) {
           float mHere = texture(person, uv).r;
-          vec2 outUv = (p + sd * sign(u) * 10.0) / res;
+          vec2 outUv = (p + sd * sign(u) * 12.0) / res;
           float mOut = texture(person, outUv).r;
-          float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
-          float band = 1.0 - smoothstep(torH * 0.10, torH * 0.22, abs(vax));
-          // Fallback geometric pull if the mask edge is missing or weak
-          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.45, abs(u))) * band;
-          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge * band, geo * 0.6));
+          float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
+          float band = 1.0 - smoothstep(waistH * 0.45, waistH, abs(vax));
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.20, bodyW * 0.70, abs(u))) * band;
+          disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge * band, geo * 0.65));
         }
       } else {
         vec2 wc = mix(shMid, hpMid, 0.55);
         vec2 d = p - wc;
         float u = dot(d, sd), vax = dot(d, ax);
-        float rx = bodyW * 0.44, ry = torH * 0.24;
+        float rx = bodyW * 0.55, ry = torH * 0.32;
         float q2 = (u * u) / (rx * rx) + (vax * vax) / (ry * ry);
         if (q2 < 1.) {
           float k = 1. - q2;
@@ -552,17 +555,17 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         vec2 cc = mix(shMid, hpMid, 0.42);
         vec2 d = p - cc;
         float u = dot(d, sd), vax = dot(d, ax);
-        if (abs(vax) < torH * 0.18 && abs(u) < bodyW * 0.65) {
+        if (abs(vax) < chestH && abs(u) < reach) {
           float mHere = texture(person, uv).r;
-          vec2 outUv = (p + sd * sign(u) * 10.0) / res;
+          vec2 outUv = (p + sd * sign(u) * 12.0) / res;
           float mOut = texture(person, outUv).r;
-          float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
-          float band = 1.0 - smoothstep(torH * 0.08, torH * 0.18, abs(vax));
-          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.40, abs(u))) * band;
-          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge * band, geo * 0.55));
+          float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
+          float band = 1.0 - smoothstep(chestH * 0.45, chestH, abs(vax));
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.65, abs(u))) * band;
+          disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge * band, geo * 0.60));
         }
       } else if (shW > torH * .25) {
-        float cr = bodyW * .22;
+        float cr = bodyW * .28;
         for (int s = 0; s < 2; s++) {
           vec2 side = s == 0 ? shL : shR;
           if (side.x < -1e4) continue;
@@ -583,17 +586,17 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         vec2 hc = mix(shMid, hpMid, 0.95);
         vec2 d = p - hc;
         float u = dot(d, sd), vax = dot(d, ax);
-        if (abs(vax) < torH * 0.26 && abs(u) < bodyW * 0.65) {
+        if (abs(vax) < hipH && abs(u) < reach) {
           float mHere = texture(person, uv).r;
-          vec2 outUv = (p + sd * sign(u) * 10.0) / res;
+          vec2 outUv = (p + sd * sign(u) * 12.0) / res;
           float mOut = texture(person, outUv).r;
-          float edge = smoothstep(0.25, 0.65, mHere) * (1.0 - smoothstep(0.15, 0.55, mOut));
-          float band = 1.0 - smoothstep(torH * 0.10, torH * 0.26, abs(vax));
-          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.40, abs(u))) * band;
-          disp += sd * (sign(u) * s1.z * 0.22 * bodyW * max(edge * band, geo * 0.55));
+          float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
+          float band = 1.0 - smoothstep(hipH * 0.45, hipH, abs(vax));
+          float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.70, abs(u))) * band;
+          disp += sd * (sign(u) * s1.z * 0.22 * bodyW * max(edge * band, geo * 0.60));
         }
       } else if (hpW > torH * .22) {
-        float hr = bodyW * .32;
+        float hr = bodyW * .40;
         for (int s = 0; s < 2; s++) {
           vec2 side = s == 0 ? hpL : hpR;
           if (side.x < -1e4) continue;
