@@ -488,6 +488,13 @@ vec2 slimSeg(vec2 p, vec2 a, vec2 b, float r, float amt, float fadeA, float fade
   float wB = fadeB > 0.5 ? (1.0 - smoothstep(0.84, 1.0, t)) : clamp((1. + hand - t) / (2. * hand), 0., 1.);
   return perp * (sign(dot(p - closest, perp)) * amp * edge * wA * wB);
 }
+float boneDist(vec2 p, vec2 a, vec2 b) {
+  if (a.x < -1e4 || b.x < -1e4) return 1e6;
+  vec2 ab = b - a; float len = length(ab);
+  if (len < 6.) return 1e6;
+  float t = clamp(dot(p - a, ab) / (len * len), 0., 1.);
+  return length(p - (a + ab * t));
+}
 float nearFade(float x, float w) {
   float t = clamp(x / max(w, 1.), 0., 1.);
   return t < 0.75 ? 1.125 * t : t * t * (3. - 2. * t);
@@ -502,13 +509,6 @@ vec2 limbChain(vec2 p, vec2 a, vec2 b, vec2 c, float rU, float rF, float amt, fl
   float ws = 8.8 * amt * max(rU, rF) * 0.22;
   float dU = boneDist(p, a, b), dF = boneDist(p, b, c);
   return u * mix(1., nearFade(dF - dU, ws), inner) + f * mix(1., nearFade(dU - dF, ws), inner);
-}
-float boneDist(vec2 p, vec2 a, vec2 b) {
-  if (a.x < -1e4 || b.x < -1e4) return 1e6;
-  vec2 ab = b - a; float len = length(ab);
-  if (len < 6.) return 1e6;
-  float t = clamp(dot(p - a, ab) / (len * len), 0., 1.);
-  return length(p - (a + ab * t));
 }
 vec2 reshapeBodies(vec2 uv, vec2 res) {
   vec2 p = uv * res, disp = vec2(0.);
