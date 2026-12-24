@@ -535,16 +535,16 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     }
     float handKeep = 1.0 - handExcl;
 
-    // Dynamic band sizes from this person's torso (not fixed pixels)
-    float chestH = torH * 0.32;   // taller band
-    float waistH = torH * 0.34;
-    float hipH   = torH * 0.36;
-    float reach  = bodyW * 0.95;  // wider horizontal reach
+    // Bands sized to cover the whole body part on this person
+    float chestH = torH * 0.48;
+    float waistH = torH * 0.50;
+    float hipH   = torH * 0.52;
+    float reach  = bodyW * 1.15;
 
     // ---- Waist ----
     if (s1.x > 0.) {
       if (sideOn) {
-        vec2 wc = mix(shMid, hpMid, 0.62);
+        vec2 wc = mix(shMid, hpMid, 0.58);
         vec2 d = p - wc;
         float u = dot(d, sd), vax = dot(d, ax);
         if (abs(vax) < waistH && abs(u) < reach) {
@@ -552,7 +552,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           vec2 outUv = (p + sd * sign(u) * 12.0) / res;
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
-          float band = 1.0 - smoothstep(waistH * 0.45, waistH, abs(vax));
+          float band = 1.0 - smoothstep(waistH * 0.55, waistH, abs(vax));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.20, bodyW * 0.70, abs(u))) * band;
           disp += sd * (sign(u) * s1.x * 0.28 * bodyW * max(edge * band, geo * 0.65) * handKeep);
         }
@@ -574,7 +574,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Chest / Breast ----
     if (abs(s1.y) > 0.) {
       if (sideOn) {
-        vec2 cc = mix(shMid, hpMid, 0.42);
+        vec2 cc = mix(shMid, hpMid, 0.36);
         vec2 d = p - cc;
         float u = dot(d, sd), vax = dot(d, ax);
         if (abs(vax) < chestH && abs(u) < reach) {
@@ -582,7 +582,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           vec2 outUv = (p + sd * sign(u) * 12.0) / res;
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
-          float band = 1.0 - smoothstep(chestH * 0.45, chestH, abs(vax));
+          float band = 1.0 - smoothstep(chestH * 0.55, chestH, abs(vax));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.65, abs(u))) * band;
           disp += sd * (sign(u) * s1.y * 0.24 * bodyW * max(edge * band, geo * 0.60) * handKeep);
         }
@@ -605,7 +605,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     // ---- Hips / Butt ----
     if (abs(s1.z) > 0.) {
       if (sideOn) {
-        vec2 hc = mix(shMid, hpMid, 0.95);
+        vec2 hc = mix(shMid, hpMid, 0.98);
         vec2 d = p - hc;
         float u = dot(d, sd), vax = dot(d, ax);
         if (abs(vax) < hipH && abs(u) < reach) {
@@ -613,7 +613,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           vec2 outUv = (p + sd * sign(u) * 12.0) / res;
           float mOut = texture(person, outUv).r;
           float edge = smoothstep(0.20, 0.60, mHere) * (1.0 - smoothstep(0.10, 0.50, mOut));
-          float band = 1.0 - smoothstep(hipH * 0.45, hipH, abs(vax));
+          float band = 1.0 - smoothstep(hipH * 0.55, hipH, abs(vax));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.70, abs(u))) * band;
           disp += sd * (sign(u) * s1.z * 0.22 * bodyW * max(edge * band, geo * 0.60) * handKeep);
         }
