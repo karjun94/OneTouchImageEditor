@@ -227,9 +227,6 @@ const ZH = {
   'Found 1 body (side view – person outline active).':'找到 1 个人体（侧身 – 人体轮廓塑形已启用）。',
   'Found {n} bodies (side views – person outline on those).':'找到 {n} 个人体（侧身 – 人体轮廓塑形已启用）。',
   'Found {n} bodies ({s} side-on – person outline on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 人体轮廓塑形已启用）。',
-  'Found {n} bodies ({s} side-on – silhouette mode on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 轮廓塑形已启用）。',
-  'Found {n} bodies (side views – auto reshape reduced).':'找到 {n} 个人体（侧身 – 自动塑形已减弱）。',
-  'Found {n} bodies ({s} side-on – auto reshape reduced on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 自动塑形已减弱）。',
   'Brush size':'画笔大小', 'Reshape strength':'塑形强度', 'Undo':'撤销', 'Clear reshape':'清除塑形',
   'Swaps the lip, blush and eyeshadow colours. The style keeps its shape and strength.':'更换口红、腮红和眼影的颜色，妆容的画法和浓度不变。',
   "Your photo is processed on this device and never uploaded. Saved copies leave out the camera and location data stored in the original. The camera brand names say which maker's style a look imitates; the looks are our own versions, not official profiles, and this site is not connected to those companies.":
@@ -1367,7 +1364,7 @@ async function findBody() {
   if ((!forSkin && !S.autobody) || body) return;
   try {
     segm ||= await (segLoading ||= getSegm().finally(() => segLoading = null));
-    if (no !== photoNo) return;
+    if (no !== photoNo || body) return;          // faces and poses can both be waiting for the model: the second one finds the mask already built
     const W = src.width, H = src.height, k = Math.min(1, 768/Math.max(W, H));
     const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(W*k)); c.height = Math.max(8, Math.round(H*k));
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
