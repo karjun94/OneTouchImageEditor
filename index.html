@@ -788,14 +788,16 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float su = dot(d, sd), sv = dot(d, ax);
         float sg = sign(su);
         float sr = bodyW * 0.38;
-        if (abs(sv) < torH * 0.22 && abs(su) < sr) {
+        float sro = max(sr, sr * 0.3 + 2.2 * 0.75 * Aloc);
+        if (abs(sv) < torH * 0.22 && abs(su) < sro) {
           float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(su) / sr);
-          float sro = max(sr, sr * 0.3 + 2.2 * 0.75 * Aloc);
           float edgeF = 1.0 - smoothstep(sr * 0.3, sro, abs(su));
           float band = 1.0 - smoothstep(0.50, 1.0, abs(sv) / (torH * 0.22));
-          torso += sd * (sg * -s2.z * 0.16 * bodyW * max(sil * 0.7, outer * 0.7) * edgeF * band);
+          float A0 = abs(s2.z) * 0.16 * bodyW * 0.7;
+          float mid = smoothstep(0., max(sr * 0.3, 2.2 * A0), abs(su));
+          torso += sd * (sg * -s2.z * 0.16 * bodyW * max(sil * 0.7, outer * 0.7) * edgeF * band * mid);
         }
       }
     }
