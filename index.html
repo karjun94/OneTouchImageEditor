@@ -143,7 +143,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <button class="btn" id="all">Use on all faces</button>
     <div class="pal"><span id="mk-l">Makeup</span><br><div id="mg" role="group" aria-label="Makeup for"></div><div id="mk" class="chips" role="group" aria-labelledby="mk-l"></div></div>
     <div class="pal"><span id="pal-l">Makeup colours</span><small class="tip">Swaps the lip, blush and eyeshadow colours. The style keeps its shape and strength.</small><div id="pal" class="chips" role="group" aria-labelledby="pal-l"></div></div>
-    <label>Makeup strength<output id="o-mks"></output><small class="tip">How visible the makeup is. 100 is the style as designed.</small><input type="range" id="mks" min="0" max="150"></label>
+    <label>Makeup strength<output id="o-mks"></output><small class="tip">How strong the makeup is. 100 is an everyday look and 200 is bold.</small><input type="range" id="mks" min="0" max="200"></label>
     <label>Contour<output id="o-sculpt"></output><small class="tip">Shading under the cheekbones and along the jaw. It does not change the face shape.</small><input type="range" id="sculpt" min="0" max="100"></label>
     <label>Double chin<output id="o-dchin"></output><small class="tip">Adds shadow under the jaw and softens the fold there. It does not change the face shape.</small><input type="range" id="dchin" min="0" max="100"></label>
     <label>Smooth skin<output id="o-smooth"></output><small class="tip">Softens blemishes and skin texture while keeping edges sharp.</small><input type="range" id="smooth" min="0" max="100"></label>
@@ -210,7 +210,7 @@ const ZH = {
   'Adds a border to the saved photo.':'给保存的照片加上边框。',
   'Balances exposure and colour cast before the look is applied.':'套用滤镜前先平衡曝光和偏色。',
   'Double-tap a slider to reset it. Press and hold the photo to see the original.':'双击滑块可恢复默认值。按住照片可查看原图。',
-  'How visible the makeup is. 100 is the style as designed.':'妆容的明显程度。100 是妆容的标准浓度。',
+  'How strong the makeup is. 100 is an everyday look and 200 is bold.':'妆容的浓淡。100 是日常妆感，200 是浓妆。', 'On a face seen from the side, lip colour and blush are left off.':'侧脸不会上唇色和腮红。',
   'Shading under the cheekbones and along the jaw. It does not change the face shape.':'在颧骨下方和下颌线加阴影，不会改变脸型。',
   'Softens blemishes and skin texture while keeping edges sharp.':'柔化瑕疵和肤质，同时保持轮廓清晰。',
   'Adds light to this face only.':'只提亮这一张脸。', 'Adds light to this person\'s face and, with body skin on, the rest of their skin.':'提亮这个人的脸；开启身体皮肤后，也会提亮其余皮肤。', 'Brightens the eyes.':'让眼睛更明亮。', 'Include body skin':'包括身体皮肤', 'Smooth skin, Brighten face and Skin tone also cover the neck, arms and legs. Each area follows the nearest face.':'磨皮、脸部提亮和肤色也会作用于脖子、手臂和腿。每个部位跟随最近的那张脸的设置。',
@@ -407,6 +407,7 @@ LOOKS.sort((a, b) => BRANDS.indexOf(a.brand)-BRANDS.indexOf(b.brand));
 /* ---------- Makeup. Colours are 0-1 RGB; la, ba, sa are how strongly lips, blush and lids are applied.
    grad  0 = even lips, 1 = tint fading out from the centre      at    where blush sits: cheek, under (the eyes), lift
    line  eyeliner, wing = flick     brow / thick  brow fill       glow  bright band under the eyes     con  contour */
+const MKG = [1.25, 1.15, 1.35, 1.15];   // how much one step of Makeup strength adds to lips, blush, eyeshadow and liner
 const MAKEUP = [
   {id:'none',      name:'No makeup'},
   {id:'korean',    name:'Korean dewy', lip:[.86,.34,.37], la:.66, grad:.75, blush:[1,.80,.78], ba:.42, at:'cheek', lid:[.93,.82,.77], sa:.40, line:.45, brow:.30, glow:.80},
@@ -1022,11 +1023,16 @@ void main(){
         src = mix(src, src*vec3(.70,.59,.52), amt2*.55);
       }
     }
-    src = mix(src, src*lid[id], a.b*amt.z);
-    src = mix(src, src*blush[id]+vec3(.03,.0,.004), a.g*amt.y);
+    // Makeup goes on in coats. One thin coat is the same as the old blend; more coats keep deepening the colour
+    // instead of levelling off, so every step of Makeup strength shows.
+    // (a face with no makeup style has no colours set: pow(0, 0) is undefined in GLSL, hence the floor)
+    src *= pow(max(lid[id], vec3(.02)), vec3(a.b*amt.z));
+    src = src*pow(max(blush[id], vec3(.02)), vec3(a.g*amt.y))+vec3(.03,.0,.004)*min(1., a.g*amt.y);
     src += k.g*lip[id].a*.55*src*(1.-src);
-    src = mix(src, clamp(lip[id].rgb*(.25+1.55*ys)+max(0.,ys-.62)*.6,0.,1.), a.r*amt.x);
-    src *= 1.-m.b*amt.w;
+    float lipTop = max(lip[id].r, max(lip[id].g, lip[id].b)), lipDeep = 1.+.6*max(0., amt.x-.95);
+    vec3 lipc = max(vec3(0.), vec3(lipTop)-(vec3(lipTop)-lip[id].rgb)*lipDeep);     // past full cover the lip colour gets purer, never darker
+    src = mix(src, clamp(lipc*(.25+1.55*ys)+max(0.,ys-.62)*.6,0.,1.), a.r*min(.95, amt.x));
+    src *= pow(1.-min(m.b, .98), amt.w);
     src += m.g*t4.z*.9*src*(1.-src);
     src = clamp(src,0.,1.);
   }
@@ -1349,7 +1355,8 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
     const frontal = eyeW > f.w * 0.28;
     U.SM[i] = frontal ? (c.smile || 0) / 100 : 0;
     if (!m.lip) return;
-    U.K.set([Math.min(.95, m.la*z), Math.min(1, m.ba*z), Math.min(1, m.sa*z), Math.min(1.1, z)], i*4);
+    const flat = 1-sideOn(f);                                                     // lips and cheeks cannot be placed on a profile
+    U.K.set([m.la*z*MKG[0]*flat, m.ba*z*MKG[1]*flat, m.sa*z*MKG[2], z*MKG[3]], i*4);                    // coats of lip colour, blush, eyeshadow and liner; nothing is capped here
     U.lip.set([...m.lip, m.glow*z], i*4); U.blush.set(m.blush, i*3); U.lid.set(m.lid, i*3);
   });
   for (const n in U) {
@@ -1460,10 +1467,18 @@ async function findFaces() {
     showFaces();
   } catch (e) { console.error(e); if (no === photoNo) $('pnote').textContent = T('Face detection could not load. Untick and tick the box to try again.'); }
 }
+// How far a face is turned to the side: 0 up to a three-quarter view, 1 in full profile. On a profile the face model
+// still guesses a whole front-facing mouth and both cheeks, so the nose tip lands outside the cheek-to-cheek span.
+function sideOn(f) {
+  const p = f.p, ax = [p[454][0]-p[234][0], p[454][1]-p[234][1]], half = Math.hypot(ax[0], ax[1])/2 || 1;
+  const off = Math.abs((p[1][0]-(p[234][0]+p[454][0])/2)*ax[0]+(p[1][1]-(p[234][1]+p[454][1])/2)*ax[1])/(2*half*half);
+  const t = clamp((off-.8)/.6, 0, 1); return t*t*(3-2*t);
+}
 function faceNote() {
   const n = faces.length, bad = faces.filter(f => f.ev && f.ev.bad).length;
   let t = !n ? T('No faces found in this photo.') : n === 1 ? T('Found 1 face. Makeup is meant for adults.') : tf('Found {n} faces. Tap one to edit it; the dials change only that face. Makeup is meant for adults.', {n});
   if (bad) t += ' ' + (n === 1 ? T('This face is turned too far or too covered to place makeup, so it is left untouched.') : bad === 1 ? T('1 of them is turned too far or too covered to place makeup, so it is left untouched.') : tf('{n} of them are turned too far or too covered to place makeup, so they are left untouched.', {n: bad}));
+  if (S.touch && faces.some(f => !(f.ev && f.ev.bad) && sideOn(f) > .5)) t += ' ' + T('On a face seen from the side, lip colour and blush are left off.');
   if (S.autog && S.touch && faces.some(f => f.guess)) t += ' ' + T("Each face started with a men's or women's makeup style picked automatically. It is a guess: tap a face to change it.");
   return t;
 }

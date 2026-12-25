@@ -182,6 +182,17 @@ async function run() {
       return {ok: settled && noted && !!first && men === 'mclean' && changed > .01 && back < MAX_IDLE,
         info: `Started on "${first}". Tapping Men moved the face to "${men}" and changed ${pct(changed)} of the picture; back on Korean dewy it differs by ${pct(back)}.`};
     }));
+    await check('Makeup strength: every step shows, up to 200', needFace(async () => {
+      // Colour moved against strength 0, averaged over the picture. It has to keep growing with every 50 on the dial.
+      const moved = (a, b) => { let t = 0; for (let i = 0; i < a.length; i += 4) t += Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]); return t/(a.length/4)/3; };
+      el('who').children[0].click(); await sleep(300);
+      [...el('mk').children].find(b => b.dataset.id === 'korean').click(); await settle(350);
+      await set('mks', 0); const zero = grab(), m = [];
+      for (const v of [50, 100, 150, 200]) { await set('mks', v); m.push(moved(grab(), zero)); }
+      await set('mks', 100);
+      return {ok: +el('mks').max === 200 && m.every((x, i) => x > (i ? m[i-1]*1.15 : .001)),
+        info: `Average change against strength 0, in levels: ${m.map((x, i) => `${50*(i+1)}: ${x.toFixed(2)}`).join(', ')}. The dial goes to ${el('mks').max}.`};
+    }));
     await check('Double chin shades a small area lower than Contour', needFace(async () => {
       // Where the changed pixels are (0 = top of the picture, 1 = bottom) and whether they got darker.
       const where = (a, b) => { const v = el('view'), W = v.width; let n = 0, sy = 0, sum = 0;
