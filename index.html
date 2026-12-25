@@ -460,7 +460,7 @@ uniform highp sampler2D dField;
 uniform float on, warpOn, bodyOn, dbg;         // dbg: 1 = fold view, 2 = weight view
 uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
 uniform float SM[10];  // smile straighten amount per face
-uniform vec4 BP[24], BS1[4], BS2[4], BOX[4];
+uniform vec4 BP[24], BS1[4], BS2[4];
 uniform float BT[4], BL[4], SV[4];     // butt amount, butt lift, side amount from JS
 //         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
@@ -499,6 +499,19 @@ float boneDist(vec2 p, vec2 a, vec2 b) {
   if (len < 6.) return 1e6;
   float t = clamp(dot(p - a, ab) / (len * len), 0., 1.);
   return length(p - (a + ab * t));
+}
+float skelDist(int j, vec2 p, vec2 res) {
+  int b = j * 6;
+  vec2 shL = BP[b].xy * res, shR = BP[b].zw * res, elL = BP[b+1].xy * res, elR = BP[b+1].zw * res;
+  vec2 wrL = BP[b+2].xy * res, wrR = BP[b+2].zw * res, hpL = BP[b+3].xy * res, hpR = BP[b+3].zw * res;
+  vec2 knL = BP[b+4].xy * res, knR = BP[b+4].zw * res, anL = BP[b+5].xy * res, anR = BP[b+5].zw * res;
+  float d = min(boneDist(p, shL, shR), boneDist(p, hpL, hpR));
+  d = min(d, min(boneDist(p, shL, hpL), boneDist(p, shR, hpR)));
+  d = min(d, min(boneDist(p, shL, elL), boneDist(p, elL, wrL)));
+  d = min(d, min(boneDist(p, shR, elR), boneDist(p, elR, wrR)));
+  d = min(d, min(boneDist(p, hpL, knL), boneDist(p, knL, anL)));
+  d = min(d, min(boneDist(p, hpR, knR), boneDist(p, knR, anR)));
+  return d;
 }
 float nearFade(float x, float w) {
   float t = clamp(x / max(w, 1.), 0., 1.);
@@ -856,10 +869,11 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     torso *= (1.0 - freeze) * smoothstep(0.05, 0.40, bodyMask);
     limbs *= (1.0 - freeze);
     vec2 bd = torso + limbs;
-    // Fade outside this body's own region so a neighbour does not move.
-    vec2 own = (uv - BOX[i].xy) / max(BOX[i].zw, vec2(0.01));
-    float ownFade = 1.0 - smoothstep(0.85, 1.15, length(own));
-    bd *= ownFade;
+    float cap = bodyW * 0.28;
+    float dOther = 1e6;
+    for (int j = 0; j < 4; j++) if (j != i && BS2[j].w > .5) dOther = min(dOther, skelDist(j, p, res));
+    if (dOther < 1e5)
+      bd *= nearFade(dOther - skelDist(i, p, res), max(bodyW * 0.30, 4.4 * min(length(bd), cap)));
     float cap = bodyW * 0.28;
     float mag = length(bd);
     if (mag > cap) bd *= cap / mag;
@@ -1242,7 +1256,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('on', +(set.touch && faces.some(f => f.on)));
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
   film.set('dbg', dbg);
-  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BOX: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
+  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
   if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
     const sc = lm.sideScale ?? 1;
     const scSilhouette = Math.max(sc, 0.85);
@@ -1268,13 +1282,6 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
     U.BT[i] = (b.butt || 0) / 120 * scWidth;
     U.BL[i] = (b.lift || 0) / 120 * scSilhouette;
     U.SV[i] = lm.sideAmt ?? (lm.sideView ? 1 : 0);
-    const xs = [], ys = [];
-    POSE_IDX.forEach(idx => { const q = lm[idx]; if (q && (q.visibility ?? 1) > .22) { xs.push(q.x); ys.push(1 - q.y); } });
-    if (xs.length) {
-      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const hw = (Math.max(...xs) - Math.min(...xs)) / 2 + 0.15, hh = (Math.max(...ys) - Math.min(...ys)) / 2 + 0.15;
-      U.BOX.set([cx, cy, hw, hh], i * 4);
-    }
   });
   faces.forEach((f, i) => {                                                     // untouched faces are listed too, so nothing spills onto them
     U.F.set([f.cx/src.width, 1-f.cy/src.height, f.w*.6, f.w*.035], i*4);
@@ -1388,7 +1395,7 @@ async function findFaces() {
   const no = photoNo; $('pnote').textContent = T(finder ? 'Looking for faces…' : 'Loading face detection…');
   try {
     finder ||= await (loading ||= getFinder().finally(() => loading = null));
-    if (no !== photoNo || !S.touch) return;
+    if (no !== photoNo || !(S.touch || S.autobody)) return;
     $('pnote').textContent = T('Looking for faces…'); await new Promise(r => setTimeout(r, 30));
     if (no !== photoNo) return;
     const W = src.width, H = src.height, list = detect(0, 0, W, H);
@@ -1420,6 +1427,7 @@ function showFaces() {
   $('who').querySelectorAll('canvas').forEach((c, i) => { const f = faces[i], r = f.w*.8; c.getContext('2d').drawImage(src, f.cx-r, f.cy-r, 2*r, 2*r, 0, 0, 120, 120); });
   $('pnote').textContent = faceNote();
   linkPoses();
+  if (S.autobody && poses.done) $('bnote').textContent = bodyNote();
   paintMasks(); sync();
 }
 function linkPoses() {
@@ -1644,7 +1652,7 @@ async function findBody() {
     paintMasks(); draw();
   } catch (e) { console.error(e); }
 }
-function startFaces() { if (S.touch && !faces.done) job = findFaces().then(findBody); else if (S.touch) job = Promise.resolve(job).then(findBody); }
+function startFaces() { if ((S.touch || S.autobody) && !faces.done) job = findFaces().then(findBody); else if (S.touch || S.autobody) job = Promise.resolve(job).then(findBody); }
 
 let poses = [], poser, poseLoading, poseJob = Promise.resolve(), bodyJob = Promise.resolve();
 const POSE_IDX = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]; // L/R shoulder, elbow, wrist, hip, knee, ankle
@@ -1725,7 +1733,7 @@ function describe() {
 let liqOn = false;
 function sync() {
   const f = faces[cur];
-  $('touch').checked = S.touch; $('body').checked = S.body; $('body-l').hidden = !S.touch; $('who').hidden = !S.touch; $('pt').hidden = !(S.touch && f);
+  $('touch').checked = S.touch; $('body').checked = S.body; $('body-l').hidden = !S.touch; $('who').hidden = !(S.touch || S.autobody); $('pt').hidden = !(S.touch && f);
   $('autobody').checked = S.autobody; $('bt').hidden = !(S.autobody && poses.length > 0);
   $('liq').checked = liqOn; $('liq-box').hidden = !liqOn; document.body.classList.toggle('reshaping', liqOn);
   $('qundo').disabled = $('qclear').disabled = !warpStrokes.length;
@@ -1850,7 +1858,7 @@ $('save').onclick = save;
 $('keep-x').onclick = () => { $('keep').hidden = true; };
 $('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch, autobody: S.autobody}; for (const f of faces) { f.s = pick(S); f.b = Object.fromEntries(BODY.map(k => [k, 0])); f.on = true; } warpStrokes = []; warpGrid.fill(0); uploadWarp(); paintMasks(); sync(); thumbs(); describe(); };
 for (const k of ['str','grain','warm','bri','flash','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
-for (const k of BODY) $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.b = f.b || {}; f.b[k] = +e.target.value; sync(); };
+for (const k of BODY) $(k).oninput = e => { const f = faces[cur]; if (!f) { sync(); return; } f.b = f.b || {}; f.b[k] = +e.target.value; sync(); };
 $('debug').onchange = () => draw();
 $('debug').parentNode.hidden = !new URLSearchParams(location.search).has('debug');
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
