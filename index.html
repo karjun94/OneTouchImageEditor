@@ -616,7 +616,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.85, ry = torH * 0.50;
         float band = 1.0 - smoothstep(0.55, 1.0, abs(fv) / ry);
-        float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
+        float rxo = max(rx, rx * 0.5 + 2.2 * 0.75 * Aloc);
+        float edgeF = 1.0 - smoothstep(rx * 0.5, rxo, abs(fu));
         if (band > 0. && edgeF > 0.) {
           float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
@@ -674,7 +675,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.90, ry = torH * 0.34;
         float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
-        float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
+        float rxo = max(rx, rx * 0.5 + 2.2 * 0.75 * Aloc);
+        float edgeF = 1.0 - smoothstep(rx * 0.5, rxo, abs(fu));
         if (band > 0. && edgeF > 0.) {
           float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
@@ -704,7 +706,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
         float fu = dot(d, sd), fv = dot(d, ax);
         float rx = bodyW * 0.75, ry = torH * 0.18;
         float band = 1.0 - smoothstep(0.50, 1.0, abs(fv) / ry);
-        float edgeF = 1.0 - smoothstep(0.50, 1.0, abs(fu) / rx);
+        float rxo = max(rx, rx * 0.5 + 2.2 * 0.75 * Aloc);
+        float edgeF = 1.0 - smoothstep(rx * 0.5, rxo, abs(fu));
         if (band > 0. && edgeF > 0.) {
           float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
@@ -789,7 +792,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float W = max(probe, 2.2 * Aloc);
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(su) / sr);
-          float edgeF = 1.0 - smoothstep(0.30, 1.0, abs(su) / sr);
+          float sro = max(sr, sr * 0.3 + 2.2 * 0.75 * Aloc);
+          float edgeF = 1.0 - smoothstep(sr * 0.3, sro, abs(su));
           float band = 1.0 - smoothstep(0.50, 1.0, abs(sv) / (torH * 0.22));
           torso += sd * (sg * -s2.z * 0.16 * bodyW * max(sil * 0.7, outer * 0.7) * edgeF * band);
         }
