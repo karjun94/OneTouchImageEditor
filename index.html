@@ -230,6 +230,7 @@ const ZH = {
   'No body found in this photo.':'这张照片里没有找到身体。', 'Found 1 body.':'找到 1 个人体。', 'Found {n} bodies.':'找到 {n} 个人体。',
   '{s} side-on.':'{s} 个侧身。', '1 body has no face, so its dials do nothing.':'1 个人体没有脸，所以它的滑块没有作用。',
   '{u} bodies have no face, so their dials do nothing.':'{u} 个人体没有脸，所以它们的滑块没有作用。',
+  'Dials work on up to four people at a time.':'滑块一次最多作用于四个人。',
   'Found 1 body (side view – person outline active).':'找到 1 个人体（侧身 – 人体轮廓塑形已启用）。',
   'Found {n} bodies (side views – person outline on those).':'找到 {n} 个人体（侧身 – 人体轮廓塑形已启用）。',
   'Found {n} bodies ({s} side-on – person outline on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 人体轮廓塑形已启用）。',
@@ -767,7 +768,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float dL = min(boneDist(p, shL, elL), boneDist(p, elL, wrL));
       float dR = min(boneDist(p, shR, elR), boneDist(p, elR, wrR));
       float w = 8.8 * armAmt * max(armRu, armRuR) * 0.22;
-      float coincide = 1.0 - smoothstep(bodyW * 0.08, bodyW * 0.20, abs(dL - dR));
+      float coincide = (shL.x > -1e4 && shR.x > -1e4 && elL.x > -1e4 && elR.x > -1e4 && wrL.x > -1e4 && wrR.x > -1e4)
+        ? 1.0 - smoothstep(0.08, 0.20, max(length(shL - shR), max(length(elL - elR), length(wrL - wrR))) / bodyW) : 0.0;
       limbs += mix(aL * nearFade(dR - dL, w) + aR * nearFade(dL - dR, w), aL, coincide);
     }
 
@@ -785,7 +787,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float dL = min(boneDist(p, hpL, knL), boneDist(p, knL, anL));
       float dR = min(boneDist(p, hpR, knR), boneDist(p, knR, anR));
       float w = 8.8 * s2.x * max(thRuL, thRuR) * 0.22;
-      float coincide = 1.0 - smoothstep(bodyW * 0.08, bodyW * 0.20, abs(dL - dR));
+      float coincide = (hpL.x > -1e4 && hpR.x > -1e4 && knL.x > -1e4 && knR.x > -1e4 && anL.x > -1e4 && anR.x > -1e4)
+        ? 1.0 - smoothstep(0.08, 0.20, max(length(hpL - hpR), max(length(knL - knR), length(anL - anR))) / bodyW) : 0.0;
       vec2 legs = mix(legLv * nearFade(dR - dL, w) + legRv * nearFade(dL - dR, w), legLv, coincide);
       if (abs(s1.z) > 0. || abs(BT[i]) > 0.) {
         float zb = 0.;
@@ -876,7 +879,6 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     for (int j = 0; j < 4; j++) if (j != i && BS2[j].w > .5) dOther = min(dOther, skelDist(j, p, res));
     if (dOther < 1e5)
       bd *= nearFade(dOther - skelDist(i, p, res), max(bodyW * 0.30, 4.4 * min(length(bd), cap)));
-    float cap = bodyW * 0.28;
     float mag = length(bd);
     if (mag > cap) bd *= cap / mag;
     disp += bd;
@@ -1259,7 +1261,11 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
   film.set('dbg', dbg);
   const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
-  if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
+  const centre = p => [(p[11].x+p[12].x)*src.width/2, (p[11].y+p[12].y)*src.height/2];
+  const moved = p => p.face >= 0 && faces[p.face] && faces[p.face].b && BODY.some(k => faces[p.face].b[k]);
+  const active = poses.filter(moved), gapTo = p => Math.min(...active.map(a => Math.hypot(centre(a)[0]-centre(p)[0], centre(a)[1]-centre(p)[1])));
+  const shown = active.length ? [...active, ...poses.filter(p => !moved(p)).sort((a, b) => gapTo(a)-gapTo(b))].slice(0, 4) : [];
+  if (warp && set.autobody) shown.forEach((lm, i) => {
     const sc = lm.sideScale ?? 1;
     const scSilhouette = Math.max(sc, 0.85);
     const scWidth = sc;
@@ -1657,7 +1663,8 @@ async function findBody() {
     paintMasks(); draw();
   } catch (e) { console.error(e); }
 }
-function startFaces() { if ((S.touch || S.autobody) && !faces.done) job = findFaces().then(findBody); else if (S.touch || S.autobody) job = Promise.resolve(job).then(findBody); }
+let faceJob = Promise.resolve();
+function startFaces() { if ((S.touch || S.autobody) && !faces.done) job = (faceJob = findFaces()).then(findBody); else if (S.touch || S.autobody) job = Promise.resolve(job).then(findBody); }
 
 let poses = [], poser, poseLoading, poseJob = Promise.resolve(), bodyJob = Promise.resolve();
 const POSE_IDX = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]; // L/R shoulder, elbow, wrist, hip, knee, ankle
@@ -1667,7 +1674,7 @@ async function getPoser() {
   const [model] = await Promise.all([pull(at('pose_landmarker_full.task'), true), pull(at('vision_wasm_internal.wasm'), true)]);
   const {PoseLandmarker} = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
   return PoseLandmarker.createFromOptions({wasmLoaderPath: at('vision_wasm_internal.js'), wasmBinaryPath: at('vision_wasm_internal.wasm')},
-    {baseOptions: {modelAssetBuffer: model, delegate: 'CPU'}, runningMode: 'IMAGE', numPoses: 4, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4});
+    {baseOptions: {modelAssetBuffer: model, delegate: 'CPU'}, runningMode: 'IMAGE', numPoses: 6, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4});
 }
 function bodyNote() {
   const n = poses.length;
@@ -1677,6 +1684,7 @@ function bodyNote() {
   let t = n === 1 ? T('Found 1 body.') : tf('Found {n} bodies.', {n});
   if (sides) t += ' ' + tf('{s} side-on.', {s: sides});
   if (linked < n) t += ' ' + (n - linked === 1 ? T('1 body has no face, so its dials do nothing.') : tf('{u} bodies have no face, so their dials do nothing.', {u: n - linked}));
+  if (n > 4) t += ' ' + T('Dials work on up to four people at a time.');
   return t;
 }
 async function findPoses() {
@@ -1686,11 +1694,30 @@ async function findPoses() {
     if (no !== photoNo || !S.autobody) return;
     $('bnote').textContent = T('Looking for bodies…'); await new Promise(r => setTimeout(r, 30));
     if (no !== photoNo) return;
-    const k = Math.min(1, 1024/Math.max(src.width, src.height)), c = document.createElement('canvas');
-    c.width = Math.round(src.width*k); c.height = Math.round(src.height*k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-    const res = poser.detect(c);
-    const raw = res.landmarks || [], worlds = res.worldLandmarks || [];
-    const paired = raw.map((lm, i) => ({ lm, w: worlds[i] }));
+    await faceJob;
+    if (no !== photoNo || !S.autobody) return;
+    const W = src.width, H = src.height;
+    const look = (x, y, w, h) => {
+      const k = Math.min(1, 1024/Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.round(w*k); c.height = Math.round(h*k); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
+      const res = poser.detect(c);
+      return (res.landmarks || []).map((lm, i) => ({ lm: lm.map(q => ({...q, x: (x+q.x*w)/W, y: (y+q.y*h)/H})), w: (res.worldLandmarks || [])[i] }));
+    };
+    const real = faces.filter(f => !(f.ev && f.ev.bad)), paired = [];
+    let whole = null;
+    for (const f of real) {
+      const reach = dir => { let gap = 1e9; for (const g of real) if (g !== f && (g.cx-f.cx)*dir > 0 && Math.abs(g.cy-f.cy) < 4*f.w) gap = Math.min(gap, Math.abs(g.cx-f.cx));
+        return clamp(gap*.8, 1.6*f.w, 3.5*f.w); };
+      const x0 = Math.max(0, f.cx-reach(-1)), x1 = Math.min(W, f.cx+reach(1)), y0 = Math.max(0, f.cy-2*f.w), y1 = Math.min(H, f.cy+10.5*f.w);
+      const got = look(x0, y0, x1-x0, y1-y0);
+      if (x0 <= 0 && y0 <= 0 && x1 >= W && y1 >= H) whole = got;
+      let best = null, bd = .6*f.w;
+      for (const g of got) { const d = Math.hypot(g.lm[0].x*W-f.p[1][0], g.lm[0].y*H-f.p[1][1]); if (d < bd) { bd = d; best = g; } }
+      if (best) paired.push(best);
+      await new Promise(r => setTimeout(r)); if (no !== photoNo) return;
+    }
+    const top = g => [(g.lm[11].x+g.lm[12].x)*W/2, (g.lm[11].y+g.lm[12].y)*H/2], tall = g => Math.hypot((g.lm[23].x+g.lm[24].x)*W/2-top(g)[0], (g.lm[23].y+g.lm[24].y)*H/2-top(g)[1]);
+    for (const g of whole || look(0, 0, W, H)) if (!paired.some(o => Math.hypot(top(o)[0]-top(g)[0], top(o)[1]-top(g)[1]) < .45*Math.max(tall(o), tall(g)))) paired.push(g);
     poses = paired.filter(({ lm }) => {
       const vis = i => (lm[i]?.visibility ?? 1);
       return (vis(11) > .25 || vis(12) > .25) && (vis(23) > .2 || vis(24) > .2);
@@ -1912,7 +1939,7 @@ $('tabs').firstChild.click();
   for (const t of ['pointerup', 'pointercancel', 'blur', 'scroll']) addEventListener(t, () => { on = null; bub.hidden = true; }, true); }
 $('touch').onchange = e => { S.touch = e.target.checked; if (!info) return; if (!S.touch) $('pnote').textContent = T('Finds each face, then adds makeup and gentle retouching.'); else if (faces.done) showFaces(); sync(); startFaces(); };
 $('body').onchange = e => { S.body = e.target.checked; paintMasks(); sync(); startFaces(); };
-$('autobody').onchange = e => { S.autobody = e.target.checked; if (!info) return; if (!S.autobody) $('bnote').textContent = T('Finds shoulders, waist, chest, hips, arms and legs automatically.'); else if (poses.done) $('bnote').textContent = bodyNote(); sync(); startPoses(); };
+$('autobody').onchange = e => { S.autobody = e.target.checked; if (!info) return; if (!S.autobody) $('bnote').textContent = T('Finds shoulders, waist, chest, hips, arms and legs automatically.'); else if (poses.done) $('bnote').textContent = bodyNote(); sync(); startFaces(); startPoses(); };
 $('liq').onchange = e => { liqOn = e.target.checked; $('brush').hidden = true; sync(); };
 function applySeg(p0, p1, rNorm, str) {
   const rx = rNorm * Math.min(src.width, src.height) / src.width, ry = rNorm * Math.min(src.width, src.height) / src.height;
