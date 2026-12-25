@@ -22,7 +22,9 @@ h1{font-size:30px;line-height:1.05;font-weight:600;margin:0;flex:1 1 180px}
 .go{background:var(--red);border-color:var(--red);color:#fff}
 .btn:disabled{opacity:.55;cursor:default}
 main{display:grid;gap:18px;padding-bottom:18px}
-#stage{position:relative;display:grid;place-items:center;border-radius:4px}
+#stage{position:relative;display:grid;place-items:center;border-radius:4px;overflow:hidden}
+#view.zoomed{touch-action:none;cursor:grab;transform-origin:0 0;image-rendering:auto}
+#zoom{position:absolute;right:max(8px,1.5vw);bottom:12px;z-index:2;min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:22px;background:#000a;color:#fff;font:inherit;font-weight:600;font-size:15px;cursor:pointer}
 #view{max-width:100%;max-height:clamp(240px,56vh,760px);display:block;box-shadow:0 2px 14px #0004;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body.reshaping #view{touch-action:none;cursor:crosshair}
 #brush{position:absolute;z-index:8;pointer-events:none;border:2px solid #fff;box-shadow:0 0 0 1.5px #0008;border-radius:50%;transform:translate(-50%,-50%)}
@@ -116,10 +118,10 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
   <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,image/heic,image/heif" hidden aria-label="Photo file">
 </header>
 <main>
-  <div id="stage"><canvas id="view" role="img" aria-label="Your photo with the film look applied"></canvas><div id="brush" hidden aria-hidden="true"></div></div>
+  <div id="stage"><canvas id="view" role="img" aria-label="Your photo with the film look applied"></canvas><div id="brush" hidden aria-hidden="true"></div><button id="zoom" type="button">Zoom in</button></div>
   <p id="note" role="status">Loading the sample…</p>
   <div id="side">
-    <p class="tip only-m">Double-tap a slider to reset it. Press and hold the photo to see the original.</p>
+    <p class="tip only-m">Double-tap a slider to reset it. Press and hold the photo to see the original. Pinch or double-tap the photo to zoom in.</p>
     <label>Strength<output id="o-str"></output><small class="tip">How much of the film look is mixed in. 0 keeps your photo's own colours.</small><input type="range" id="str" min="0" max="100"></label>
     <label>Grain<output id="o-grain"></output><small class="tip">Film grain texture. 100 is the normal amount for the look.</small><input type="range" id="grain" min="0" max="200"></label>
     <label>Warmth<output id="o-warm"></output><small class="tip">Left is cooler and bluer, right is warmer and more golden.</small><input type="range" id="warm" min="-50" max="50"></label>
@@ -209,7 +211,8 @@ const ZH = {
   'Direct flash: a bright subject and a darker background.':'直闪效果：主体更亮，背景更暗。',
   'Adds a border to the saved photo.':'给保存的照片加上边框。',
   'Balances exposure and colour cast before the look is applied.':'套用滤镜前先平衡曝光和偏色。',
-  'Double-tap a slider to reset it. Press and hold the photo to see the original.':'双击滑块可恢复默认值。按住照片可查看原图。',
+  'Double-tap a slider to reset it. Press and hold the photo to see the original. Pinch or double-tap the photo to zoom in.':'双击滑块可恢复默认值。按住照片可查看原图。双指捏合或双击照片可放大。',
+  'Zoom in':'放大', 'Fit':'适应屏幕',
   'How strong the makeup is. 100 is an everyday look and 200 is bold.':'妆容的浓淡。100 是日常妆感，200 是浓妆。', 'On a face seen from the side, lip colour is left off when the lips cannot be found.':'侧脸找不到嘴唇时，不会上唇色。',
   'Shading under the cheekbones and along the jaw. It does not change the face shape.':'在颧骨下方和下颌线加阴影，不会改变脸型。',
   'Softens blemishes and skin texture while keeping edges sharp.':'柔化瑕疵和肤质，同时保持轮廓清晰。',
@@ -1920,8 +1923,22 @@ function startPoses() { if (S.autobody && !poses.done) poseJob = findPoses(); }
 
 let raw = 0, queued = 0;
 let ready = null;                                                               // a finished photo waiting for one more tap (phones)
+// Zoom on the photo. z is the magnification, x and y move the picture inside its own box (CSS pixels).
+const zoom = {z: 1, x: 0, y: 0};
+function zoomLabel() { $('zoom').textContent = zoom.z > 1 ? `${T('Fit')} · ${Math.round(zoom.z*100)}%` : T('Zoom in'); }
+// Where one photo pixel fills one screen pixel: the "pixel peek" level a double-tap goes to.
+function zoomFull() { const v = $('view'), long = Math.max(src.width, src.height), k = Math.min(1, 2600/long); return Math.max(2, src.width*k/(v.offsetWidth*(devicePixelRatio || 1) || 1)); }
+// Change the magnification while the point (px, py) of the photo's box stays under the finger.
+function zoomTo(z, px, py, dx = 0, dy = 0) {
+  const v = $('view'), W = v.offsetWidth, H = v.offsetHeight, was = zoom.z;
+  z = clamp(z, 1, Math.max(4, zoomFull()*2)); if (z < 1.02) z = 1;
+  if (px == null) { px = W/2; py = H/2; }
+  zoom.x = clamp(px-(px-zoom.x)*z/was+dx, W*(1-z), 0); zoom.y = clamp(py-(py-zoom.y)*z/was+dy, H*(1-z), 0); zoom.z = z;
+  v.classList.toggle('zoomed', z > 1); v.style.transform = z > 1 ? `translate(${zoom.x}px,${zoom.y}px) scale(${z})` : '';
+  zoomLabel(); if ((z > 1) !== (was > 1)) draw();                                 // the picture is drawn sharper while zoomed in
+}
 function draw() { if (ready) { ready = null; $('save').disabled || ($('save').textContent = T('Save photo')); }   // the picture changed, so that copy is stale
-  if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (info) compose($('view'), lookNow(), 1500, {frame: frameNow(), raw, dbg: $('debug').checked ? 1 : 0}); }); }
+  if (!queued) queued = requestAnimationFrame(() => { queued = 0; if (info) compose($('view'), lookNow(), zoom.z > 1 ? 2600 : 1500, {frame: frameNow(), raw, dbg: $('debug').checked ? 1 : 0}); }); }
 function thumbs() {
   for (const b of $('looks').children) {
     const L = LOOKS.find(l => l.id === (b.dataset.id === 'auto' ? info.pick[0] : b.dataset.id));
@@ -1957,7 +1974,7 @@ function sync() {
   draw();
 }
 function loaded() {
-  photoNo++; faces = []; cur = 0; body = null; poses = []; warpStrokes = []; warpGrid.fill(0); uploadWarp();
+  zoomTo(1); photoNo++; faces = []; cur = 0; body = null; poses = []; warpStrokes = []; warpGrid.fill(0); uploadWarp();
   const blank = document.createElement('canvas'); blank.width = blank.height = 2; upload(6, tPerson, blank);
   const zero = new Float32Array(4); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tDist); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 2, 2, 0, gl.RED, gl.FLOAT, zero);
   $('who').innerHTML = ''; $('pnote').textContent = S.touch ? '' : T('Finds each face, then adds makeup and gentle retouching.');
@@ -2091,6 +2108,7 @@ function labels() {
   document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en'; document.title = T('One click film');
   for (const [n, t] of fixed) n.nodeValue = T(t);
   for (const [e, t] of fixedAttr) e.setAttribute('aria-label', T(t));
+  zoomLabel();
   $('lang').textContent = lang === 'zh' ? 'English' : '中文'; $('lang').lang = lang === 'zh' ? 'en' : 'zh-Hans';
   if (!$('save').disabled) $('save').textContent = T(ready ? 'Tap to save' : 'Save photo');
   SHOWN.forEach((l, n) => { const b = $('looks').children[n]; b.children[1].textContent = T(l.brand || (l.plain ? 'No filter' : 'For this photo')); b.children[2].textContent = T(l.name); });
@@ -2161,13 +2179,48 @@ $('cmp').oncontextmenu = e => { if (raw) e.preventDefault(); };
     br.style.left = (e.clientX - sr.left) + 'px'; br.style.top = (e.clientY - sr.top) + 'px';
     br.style.width = br.style.height = Math.max(8, d) + 'px'; br.hidden = false;
   };
+  // Where a finger or the mouse is, measured inside the photo's own (unzoomed) box.
+  const inBox = e => { const r = st.getBoundingClientRect(); return [e.clientX-r.left-vw.offsetLeft, e.clientY-r.top-vw.offsetTop]; };
+  let holdT = 0, drag = null, pinch = null, pan = null, tap = null, lastTap = null;
+  const toggle = at => zoom.z > 1 ? zoomTo(1) : zoomTo(zoomFull(), ...at);
+  $('zoom').onclick = () => toggle([vw.offsetWidth/2, vw.offsetHeight/2]);
+  vw.addEventListener('dblclick', e => { if (!liqOn && e.detail) toggle(inBox(e)); });
+  vw.addEventListener('wheel', e => { if (liqOn || !(e.ctrlKey || zoom.z > 1)) return; e.preventDefault(); zoomTo(zoom.z*Math.exp(-e.deltaY*(e.ctrlKey ? .01 : .002)), ...inBox(e)); }, {passive: false});
+  // Touch: two fingers zoom and move the photo; once zoomed in, one finger moves it. At normal size one finger still scrolls the page.
+  const mid = t => { const a = inBox(t[0]), b = inBox(t[1]); return [(a[0]+b[0])/2, (a[1]+b[1])/2, Math.hypot(a[0]-b[0], a[1]-b[1]) || 1]; };
+  vw.addEventListener('touchstart', e => {
+    if (liqOn) return;
+    if (e.touches.length === 2) { e.preventDefault(); clearTimeout(holdT); hold(false); const m = mid(e.touches); pinch = {d: m[2], z: zoom.z, x: m[0], y: m[1]}; pan = tap = null; }
+    else if (e.touches.length === 1) { const q = inBox(e.touches[0]); tap = {q, t: e.timeStamp}; if (zoom.z > 1) { e.preventDefault(); pan = q; } }
+  }, {passive: false});
+  vw.addEventListener('touchmove', e => {
+    if (pinch && e.touches.length === 2) { e.preventDefault(); const m = mid(e.touches); zoomTo(pinch.z*m[2]/pinch.d, m[0], m[1], m[0]-pinch.x, m[1]-pinch.y); pinch.x = m[0]; pinch.y = m[1]; }
+    else if (pan && e.touches.length === 1) { e.preventDefault(); const q = inBox(e.touches[0]); zoomTo(zoom.z, 0, 0, q[0]-pan[0], q[1]-pan[1]); pan = q; }
+    if (tap && e.touches.length === 1) { const q = inBox(e.touches[0]); if (Math.hypot(q[0]-tap.q[0], q[1]-tap.q[1]) > 10) { tap = null; clearTimeout(holdT); } }
+  }, {passive: false});
+  const touchEnd = e => {
+    if (e.touches.length < 2) pinch = null;
+    pan = e.touches.length === 1 && zoom.z > 1 ? inBox(e.touches[0]) : null;
+    if (e.touches.length || !tap) return;
+    if (e.timeStamp-tap.t < 300) {                                                 // a quick tap; two of them close together zoom in or out
+      if (lastTap && e.timeStamp-lastTap.t < 380 && Math.hypot(tap.q[0]-lastTap.q[0], tap.q[1]-lastTap.q[1]) < 40) { e.preventDefault(); toggle(tap.q); lastTap = null; }
+      else lastTap = {q: tap.q, t: e.timeStamp};
+    }
+    tap = null;
+  };
+  vw.addEventListener('touchend', touchEnd, {passive: false}); vw.addEventListener('touchcancel', e => { pinch = pan = tap = null; });
   vw.onpointerdown = e => {
-    if (!liqOn) { hold(true); return; }
+    if (!liqOn) {
+      // Zoomed in, a press is usually the start of a drag, so the original only shows after a short still press.
+      if (zoom.z > 1) { clearTimeout(holdT); holdT = setTimeout(() => hold(true), 350); if (e.pointerType === 'mouse') { drag = inBox(e); vw.setPointerCapture(e.pointerId); } }
+      else hold(true);
+      return; }
     e.preventDefault(); vw.setPointerCapture(e.pointerId);
     stroke = {pts: [toUV(e)], r: S.bsize / 800, str: S.bstr / 100};
     warpStrokes.push(stroke); showBrush(e);
   };
   vw.onpointermove = e => {
+    if (drag) { const q = inBox(e); if (Math.hypot(q[0]-drag[0], q[1]-drag[1]) > 3) clearTimeout(holdT); zoomTo(zoom.z, 0, 0, q[0]-drag[0], q[1]-drag[1]); drag = q; return; }
     showBrush(e);
     if (!stroke) return;
     const p = toUV(e), last = stroke.pts[stroke.pts.length - 1];
@@ -2175,7 +2228,7 @@ $('cmp').oncontextmenu = e => { if (raw) e.preventDefault(); };
     stroke.pts.push(p); applySeg(last, p, stroke.r, stroke.str);
     uploadWarp(); draw();
   };
-  const endStroke = () => { if (stroke) { stroke = null; sync(); } };
+  const endStroke = () => { clearTimeout(holdT); drag = null; if (stroke) { stroke = null; sync(); } };
   vw.onpointerup = vw.onpointercancel = endStroke;
   vw.onpointerleave = () => { br.hidden = true; };
   vw.oncontextmenu = e => { if (raw || liqOn) e.preventDefault(); };

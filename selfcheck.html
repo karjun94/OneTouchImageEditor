@@ -224,6 +224,13 @@ async function run() {
       await tick('autobody', false);
       return sameContour(off, on);
     }));
+    await check('Zoom magnifies the photo and Fit puts it back', async () => {
+      const v = el('view'), b = el('zoom'), wide = () => v.getBoundingClientRect().width, fit = wide();
+      b.click(); await settle(350); const big = wide(), label = b.textContent, moved = v.style.transform;
+      b.click(); await settle(350); const back = wide();
+      return {ok: big > fit*1.9 && /%/.test(label) && Math.abs(back-fit) < 1 && !v.style.transform,
+        info: `The photo is ${Math.round(fit)} px wide, ${Math.round(big)} px zoomed in ("${label}"), and ${Math.round(back)} px after Fit.`};
+    });
     await check('Save produces a JPEG', async () => {
       if (w.matchMedia('(pointer: coarse)').matches) return {skip: true, info: 'On a touch device Save opens the share sheet, which this check cannot press.'};
       el('save').click();
