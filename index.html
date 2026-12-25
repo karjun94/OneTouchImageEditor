@@ -802,6 +802,25 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       }
     }
 
+    // Arm slimming gives way inside the Shoulders zone so the two pulls do not stack.
+    if (abs(s2.z) > 0. && s1.w > 0. && shW > torH * .25) {
+      float sr = bodyW * 0.38;
+      float sro = max(sr, sr * 0.3 + 2.2 * 0.75 * Aloc);
+      float uLen = (shL.x > -1e4 && elL.x > -1e4) ? length(elL - shL) : bodyW * 0.4;
+      float armRu = max(uLen * 0.28, 10.);
+      float aAmp = s1.w * armRu * 0.22;
+      float B = 0.;
+      for (int s = 0; s < 2; s++) {
+        vec2 sc = s == 0 ? shL : shR;
+        if (sc.x < -1e4) continue;
+        vec2 d = p - sc;
+        float su = abs(dot(d, sd)), sv = abs(dot(d, ax));
+        B = max(B, (1.0 - smoothstep(0.50, 1.0, sv / (torH * 0.22)))
+                 * (1.0 - smoothstep(sro, sro + max(sr * 0.3, 2.2 * aAmp), su)));
+      }
+      limbs *= 1.0 - min(1., abs(s2.z) * 2.2) * B;
+    }
+
     // Soft body mask applies to the torso only. Limbs are added unmasked.
     float bodyMask = 0.;
     {
