@@ -136,6 +136,15 @@ async function run() {
       const moved = diff(b, a).share, back = diff(c, a).share;
       return {ok: moved > 20 && back < MAX_IDLE, info: `Warmth +50 changes ${pct(moved)} of the picture; back at 0 it differs by ${pct(back)}.`};
     });
+    await check('Every slider shows its number with no face chosen', async () => {
+      await set('str', 80);
+      const all = [...d.querySelectorAll('input[type=range]')].filter(e => d.getElementById('o-' + e.id));
+      const blank = all.filter(e => !/\d/.test(d.getElementById('o-' + e.id).textContent)).map(e => e.id);
+      const shown = el('str').value, label = el('o-str').textContent;
+      await set('str', 100);
+      const ok = !blank.length && shown === '80' && label === '80';
+      return {ok, info: blank.length ? `No number beside: ${blank.join(', ')}.` : ok ? `${all.length} sliders show a number, and Strength stays at 80 when set to 80.` : `Strength was set to 80, but its slider shows ${shown} and its label "${label}".`};
+    });
     await check('A face is found on the test photo', async () => {
       const before = mark(), dt = new w.DataTransfer();
       dt.items.add(new w.File([photo], 'check.' + ((photo.type || 'image/jpeg').split('/')[1] || 'jpg'), {type: photo.type || 'image/jpeg'}));
