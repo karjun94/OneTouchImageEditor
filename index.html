@@ -776,7 +776,11 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float w = 8.8 * armAmt * max(armRu, armRuR) * 0.22;
       float coincide = (shL.x > -1e4 && shR.x > -1e4 && elL.x > -1e4 && elR.x > -1e4 && wrL.x > -1e4 && wrR.x > -1e4)
         ? 1.0 - smoothstep(0.08, 0.32, max(length(shL - shR), max(length(elL - elR), length(wrL - wrR))) / bodyW) : 0.0;
-      limbs += mix(aL * nearFade(dR - dL, w) + aR * nearFade(dL - dR, w), aL, coincide);
+      float wL = nearFade(dR - dL, w), wR = nearFade(dL - dR, w);
+      vec2 both = aL * wL + aR * wR;
+      float weak = 1.0 - smoothstep(0.1, 0.5, wL + wR);
+      vec2 fallback = dL < dR ? aL : aR;
+      limbs += mix(mix(both, fallback, weak), aL, coincide);
     }
 
     // ---- Legs: outer edge of each segment, sized from that segment ----
@@ -795,7 +799,11 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float w = 8.8 * s2.x * max(thRuL, thRuR) * 0.22;
       float coincide = (hpL.x > -1e4 && hpR.x > -1e4 && knL.x > -1e4 && knR.x > -1e4 && anL.x > -1e4 && anR.x > -1e4)
         ? 1.0 - smoothstep(0.08, 0.32, max(length(hpL - hpR), max(length(knL - knR), length(anL - anR))) / bodyW) : 0.0;
-      vec2 legs = mix(legLv * nearFade(dR - dL, w) + legRv * nearFade(dL - dR, w), legLv, coincide);
+      float wL = nearFade(dR - dL, w), wR = nearFade(dL - dR, w);
+      vec2 both = legLv * wL + legRv * wR;
+      float weak = 1.0 - smoothstep(0.1, 0.5, wL + wR);
+      vec2 fallback = dL < dR ? legLv : legRv;
+      vec2 legs = mix(mix(both, fallback, weak), legLv, coincide);
       if (abs(s1.z) > 0. || abs(BT[i]) > 0.) {
         float zb = 0.;
         if (abs(s1.z) > 0.) {
