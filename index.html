@@ -134,6 +134,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
 <section id="portrait" aria-label="Faces">
   <label class="tick"><input type="checkbox" id="touch">Touch up faces</label>
   <p id="pnote" role="status">Finds each face, then adds makeup and gentle retouching.</p>
+  <label class="tick" id="autog-l"><input type="checkbox" id="autog">Pick men's or women's makeup for each face<small class="tip">A small model on this device reads each face to choose the starting style. It is a guess and can be wrong: tap a face to change it. Faces it is unsure about, and children, start with no makeup colour.</small></label>
   <label class="tick" id="body-l"><input type="checkbox" id="body">Include body skin<small class="tip">Smooth skin, Brighten face and Skin tone also cover the neck, arms and legs. Each area follows the nearest face.</small></label>
   <div id="who"></div>
   <div id="pt" hidden>
@@ -144,6 +145,7 @@ body[data-tab=looks] :is(#side,#portrait),body[data-tab=adjust] :is(#strip,#port
     <div class="pal"><span id="pal-l">Makeup colours</span><small class="tip">Swaps the lip, blush and eyeshadow colours. The style keeps its shape and strength.</small><div id="pal" class="chips" role="group" aria-labelledby="pal-l"></div></div>
     <label>Makeup strength<output id="o-mks"></output><small class="tip">How visible the makeup is. 100 is the style as designed.</small><input type="range" id="mks" min="0" max="150"></label>
     <label>Contour<output id="o-sculpt"></output><small class="tip">Shading under the cheekbones and along the jaw. It does not change the face shape.</small><input type="range" id="sculpt" min="0" max="100"></label>
+    <label>Double chin<output id="o-dchin"></output><small class="tip">Adds shadow under the jaw and softens the fold there. It does not change the face shape.</small><input type="range" id="dchin" min="0" max="100"></label>
     <label>Smooth skin<output id="o-smooth"></output><small class="tip">Softens blemishes and skin texture while keeping edges sharp.</small><input type="range" id="smooth" min="0" max="100"></label>
     <label>Brighten face<output id="o-face"></output><small class="tip">Adds light to this person's face and, with body skin on, the rest of their skin.</small><input type="range" id="face" min="0" max="100"></label>
     <label>Skin tone<output id="o-tone"></output><small class="tip">Left is cooler and rosier, right is warmer and more golden. Covers body skin too when that is on.</small><input type="range" id="tone" min="-50" max="50"></label>
@@ -193,8 +195,11 @@ const ZH = {
   'Strength':'滤镜强度', 'Grain':'颗粒', 'Warmth':'色温', 'Brightness':'亮度', 'Flash':'闪光灯', 'Frame':'相框',
   'Match the look':'跟随滤镜', 'No frame':'无相框', 'White border':'白边', 'Instant print':'拍立得', 'Instant print, square':'拍立得（方形）',
   'Fix light and colour first':'先自动校正曝光和色彩', 'Hold for original':'按住看原图', 'Reset':'重置',
+  "Pick men's or women's makeup for each face":'自动为每张脸选择男士或女士妆容', "A small model on this device reads each face to choose the starting style. It is a guess and can be wrong: tap a face to change it. Faces it is unsure about, and children, start with no makeup colour.":'设备上的小模型会读取每张脸来选择起始妆容。这只是猜测，可能出错：点一下那张脸即可更改。不确定的脸和儿童一开始不上彩妆。',
+  "Each face started with a men's or women's makeup style picked automatically. It is a guess: tap a face to change it.":'已自动为每张脸选了男士或女士妆容作为起点。这只是猜测：点一下那张脸即可更改。',
   'Touch up faces':'人像美化', 'Finds each face, then adds makeup and gentle retouching.':'自动找到每张脸，再加上妆容和轻度修饰。',
   'Touch up this face':'美化这张脸', 'Use on all faces':'应用到所有人脸', 'Makeup':'妆容', 'Makeup colours':'妆容色系', 'Makeup strength':'妆容浓度',
+  'Double chin':'双下巴', 'Adds shadow under the jaw and softens the fold there. It does not change the face shape.':'在下颌下方加阴影并柔化那里的褶皱，不会改变脸型。',
   'Contour':'修容', 'Smooth skin':'磨皮', 'Brighten face':'脸部提亮', 'Brighten eyes':'亮眼', 'Skin tone':'肤色', 'Left is cooler and rosier, right is warmer and more golden. Covers body skin too when that is on.':'向左偏冷白、粉嫩，向右偏暖、金黄。开启身体皮肤后也会作用于身体。', 'This face':'这张脸', 'Face {a} of {b}':'第 {a} 张脸（共 {b} 张）', 'Edit face {n}':'编辑第 {n} 张脸',
   // what each control does
   "How much of the film look is mixed in. 0 keeps your photo's own colours.":'滤镜效果的多少。0 保留照片原本的颜色。',
@@ -438,9 +443,9 @@ const PALETTES = [
   {id:'avocado',  name:'Avocado green', lip:[.80,.40,.32], blush:[1,.80,.70],  lid:[.64,.82,.48]},
   {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
-const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile'];  // settings each face has for itself
+const FACE = ['mk','pal','mks','sculpt','dchin','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile'];  // settings each face has for itself
 const BODY = ['waist','chest','hip','butt','lift','arm','leg','tall','shoulder'];  // body dials, also per face
-const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, smile:0, autobody:false, waist:0, chest:0, hip:0, butt:0, lift:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
+const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', mkW:'korean', mkM:'mclean', autog:true, pal:'own', mks:100, sculpt:0, dchin:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, smile:0, autobody:false, waist:0, chest:0, hip:0, butt:0, lift:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
 const KEY = 'one-click-film';
 let S = {...DEF};
 try { S = {...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}')} } catch {}
@@ -459,7 +464,7 @@ in vec2 v; out vec4 o;
 uniform sampler2D img, glow, mA, mB, mC, tWarp, person;
 uniform highp sampler2D dField;
 uniform float on, warpOn, bodyOn, dbg;         // dbg: 1 = fold view, 2 = weight view
-uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
+uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10], DC[10], DJ[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
 uniform float SM[10];  // smile straighten amount per face
 uniform vec4 BP[24], BS1[4], BS2[4];
 uniform float BT[4], BL[4], SV[4];     // butt amount, butt lift, side amount from JS
@@ -987,6 +992,36 @@ void main(){
     if (tn != 0.) src = mix(src, clamp(src*(tn > 0. ? mix(vec3(1), vec3(1.06,.97,.82), tn) : mix(vec3(1), vec3(1.0,.985,1.12), -tn)), 0., 1.), sk);
     float ys = dot(src, Y);
     src = mix(src, src*vec3(.70,.59,.52), k.r*smoothstep(0.,.6,m.r)*t4.w);
+    // Double chin: a shadow just under the jaw line and a softer fold there. Shading only, nothing moves.
+    // DC: chin (xy), amount, face width in pixels.  DJ: the two jaw corners.  The jaw is a parabola from the chin to each corner.
+    vec4 dc = DC[id];
+    if (dc.z > 0.) {
+      vec2 c0 = dc.xy*res, jl = DJ[id].xy*res-c0, jr = DJ[id].zw*res-c0, q = uv*res-c0;
+      vec2 sdir = normalize(jr-jl), ddir = vec2(sdir.y, -sdir.x);
+      if (dot(-(jl+jr), ddir) < 0.) ddir = -ddir;                               // points from the jaw corners to the chin
+      float fw = dc.w, x = dot(q, sdir), y = dot(q, ddir);
+      vec2 jc = x < 0. ? jl : jr;                                               // this side's corner
+      float xc = max(abs(dot(jc, sdir)), .05*fw), t = abs(x)/xc;
+      float below = y-dot(jc, ddir)*min(t*t, 2.5);                              // how far under the jaw line
+      float band = smoothstep(-.01*fw, .03*fw, below)*(1.-smoothstep(.10*fw, .34*fw, below))*(1.-smoothstep(.70, 1.05, t));
+      if (band > 0.) {
+        vec3 ref = textureLod(img, (c0-ddir*.11*fw)/res, log2(max(1., fw*.06))).rgb;   // this person's own skin, on the chin
+        vec3 here = textureLod(img, uv, log2(max(1., fw*.03))).rgb;
+        // Skin only: at least as coloured as the chin, the same hue and not much darker. Measured against this person's own chin,
+        // so it works the same on every skin tone, and it stays off collars, hair and the background.
+        vec2 nc = vec2(1./3.), rd = ref.rg/(ref.r+ref.g+ref.b+.001)-nc, hd = here.rg/(here.r+here.g+here.b+.001)-nc;
+        float sat = max(length(rd), .012); vec2 d0 = rd/sat;
+        float along = dot(hd, d0)/sat, off = abs(hd.x*d0.y-hd.y*d0.x)/sat;
+        float tint = smoothstep(.55, .85, along)*(1.-smoothstep(2.5, 3.5, along))*(1.-smoothstep(.45, .8, off));
+        tint = mix(1., tint, smoothstep(.012, .025, length(rd)));                    // a black-and-white photo has no colour to go by
+        float lit = dot(here, Y)/(dot(ref, Y)+.001);                                 // skin under the jaw is in shade: darker than the chin, but not black
+        float skin = tint*smoothstep(.30, .45, lit)*(1.-smoothstep(1.03, 1.18, lit));
+        float amt2 = dc.z*band*skin;
+        vec3 wide = textureLod(img, uv, log2(max(1., fw*.09))).rgb, narrow = textureLod(img, uv, log2(max(1., fw*.012))).rgb;
+        src = clamp(src+(wide-narrow)*amt2*.65*smoothstep(.02*fw, .09*fw, below), 0., 1.);
+        src = mix(src, src*vec3(.70,.59,.52), amt2*.55);
+      }
+    }
     src = mix(src, src*lid[id], a.b*amt.z);
     src = mix(src, src*blush[id]+vec3(.03,.0,.004), a.g*amt.y);
     src += k.g*lip[id].a*.55*src*(1.-src);
@@ -1260,7 +1295,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('on', +(set.touch && faces.some(f => f.on)));
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
   film.set('dbg', dbg);
-  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
+  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), DC: new Float32Array(40), DJ: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
   const centre = p => [(p[11].x+p[12].x)*src.width/2, (p[11].y+p[12].y)*src.height/2];
   const moved = p => p.face >= 0 && faces[p.face] && faces[p.face].b && BODY.some(k => faces[p.face].b[k]);
   const active = poses.filter(moved), gapTo = p => Math.min(...active.map(a => Math.hypot(centre(a)[0]-centre(p)[0], centre(a)[1]-centre(p)[1])));
@@ -1297,6 +1332,10 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
     const c = f.s, m = styleOf(f), z = m.lip ? c.mks/100 : 0, p = f.p;
     U.T.set([c.smooth/100, c.face/100, c.eyes/100, Math.min(1, c.sculpt/100+(m.con || 0)*z)], i*4);
     U.X.set([(c.tone || 0)/50, (c.slim || 0)/100, (c.bigeyes || 0)/100, (c.nose || 0)/100], i*4);
+    if (c.dchin) {                                                              // chin and jaw corners; weaker when the mouth is turned away or covered
+      U.DC.set([p[152][0]/src.width, 1-p[152][1]/src.height, c.dchin/100*(f.ev ? f.ev.mouth : 1), f.w], i*4);
+      U.DJ.set([p[172][0]/src.width, 1-p[172][1]/src.height, p[397][0]/src.width, 1-p[397][1]/src.height], i*4);
+    }
     const e0x = (p[33][0]+p[133][0]+p[159][0]+p[145][0])/4, e0y = (p[33][1]+p[133][1]+p[159][1]+p[145][1])/4;
     const e1x = (p[263][0]+p[362][0]+p[386][0]+p[374][0])/4, e1y = (p[263][1]+p[362][1]+p[386][1]+p[374][1])/4;
     U.E.set([e0x/src.width, 1-e0y/src.height, e1x/src.width, 1-e1y/src.height], i*4);
@@ -1329,7 +1368,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
 const frameNow = () => S.frame === 'auto' ? lookNow().frame || 'none' : S.frame;
 
 /* ---------- Faces: found on this device with MediaPipe Face Landmarker ---------- */
-const pick = o => Object.fromEntries(FACE.map(k => [k, o[k]])), styleOf = f => { const m = MAKEUP.find(m => m.id === f.s.mk), c = PALETTES.find(q => q.id === f.s.pal);
+const pick = o => Object.fromEntries(FACE.map(k => [k, o[k]])), styleOf = f => { const m = MAKEUP.find(m => m.id === (f.wait ? 'none' : f.s.mk)), c = PALETTES.find(q => q.id === f.s.pal);
   return m.lip && c && c.lip ? {...m, lip: c.lip, blush: c.blush, lid: c.lid} : m; };
 let faces = [], cur = 0, finder, loading, job = Promise.resolve(), photoNo = 0;
 const LIPS = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185],
@@ -1425,7 +1464,49 @@ function faceNote() {
   const n = faces.length, bad = faces.filter(f => f.ev && f.ev.bad).length;
   let t = !n ? T('No faces found in this photo.') : n === 1 ? T('Found 1 face. Makeup is meant for adults.') : tf('Found {n} faces. Tap one to edit it; the dials change only that face. Makeup is meant for adults.', {n});
   if (bad) t += ' ' + (n === 1 ? T('This face is turned too far or too covered to place makeup, so it is left untouched.') : bad === 1 ? T('1 of them is turned too far or too covered to place makeup, so it is left untouched.') : tf('{n} of them are turned too far or too covered to place makeup, so they are left untouched.', {n: bad}));
+  if (S.autog && S.touch && faces.some(f => f.guess)) t += ' ' + T("Each face started with a men's or women's makeup style picked automatically. It is a guess: tap a face to change it.");
   return t;
+}
+// Which makeup group each face starts in. A small on-device model reads a crop of the face as a man or a woman and roughly
+// how old; nothing leaves the device. It is only a guess to save taps: a face it is unsure about, or a child's, starts with
+// no makeup colour, and a style the user picks on a face is never changed again.
+let guesser, guessLoading, guessJob = Promise.resolve();
+const groupOf = id => id === 'none' ? '' : MAKEUP.find(m => m.id === id).g || 'Women';
+async function getGuesser() {
+  const at = f => new URL(f, document.baseURI).href, api = await import(at('face-api.esm.js'));
+  await api.tf.ready(); await api.nets.ageGenderNet.loadFromUri(at('age_gender_model-weights_manifest.json'));
+  return api;
+}
+function autoStyle(f) {
+  const g = f.guess;
+  if (S.mk === 'none' || g.age < 13 || g.sure < .8) return 'none';             // a high bar: a wrong style is worse than none
+  const want = g.man ? 'Men' : 'Women';
+  return groupOf(S.mk) === want ? S.mk : want === 'Men' ? S.mkM : S.mkW;
+}
+async function guessStyles() {
+  const no = photoNo, todo = S.autog && S.touch ? faces.filter(f => !f.guess && !f.picked && !(f.ev && f.ev.bad)) : [];
+  if (!todo.length) { $('who').dataset.styles = 'done'; return; }
+  $('who').dataset.styles = 'picking';
+  if (S.mk !== 'none') for (const f of todo) f.wait = true;                    // no makeup colour until the guess is in, so the wrong style never flashes up
+  try {
+    guesser ||= await (guessLoading ||= getGuesser().finally(() => guessLoading = null));
+    if (no !== photoNo) return;
+    for (const f of todo) {
+      const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 160; x.fillStyle = '#808080';
+      let man = 0, age = 0, n = 0;
+      for (const k of [.55, .65]) for (const flip of [1, -1]) {                  // two tight crops, each also mirrored: on a single crop the model wavers
+        const r = f.w*k; x.setTransform(flip, 0, 0, 1, flip < 0 ? 160 : 0, 0); x.fillRect(0, 0, 160, 160); x.drawImage(src, f.cx-r, f.cy-r, 2*r, 2*r, 0, 0, 160, 160);
+        const g = await guesser.nets.ageGenderNet.predictAgeAndGender(c);
+        if (no !== photoNo) return;
+        man += g.gender === 'male' ? g.genderProbability : 1-g.genderProbability; age += g.age; n++;
+      }
+      man /= n; f.guess = {man: man > .5, sure: Math.max(man, 1-man), age: age/n};
+      if (!f.picked) f.s.mk = autoStyle(f);
+    }
+  } catch (e) { console.error(e); }                                            // the styles simply stay as they were
+  if (no !== photoNo) return;
+  for (const f of faces) f.wait = false;
+  $('who').dataset.styles = 'done'; $('pnote').textContent = faceNote(); paintMasks(); sync();
 }
 function showFaces() {
   cur = 0;
@@ -1436,6 +1517,7 @@ function showFaces() {
   $('pnote').textContent = faceNote();
   linkPoses();
   if (S.autobody && poses.done) $('bnote').textContent = bodyNote();
+  guessJob = guessStyles();
   paintMasks(); sync();
 }
 function linkPoses() {
@@ -1765,7 +1847,7 @@ function describe() {
 let liqOn = false;
 function sync() {
   const f = faces[cur];
-  $('touch').checked = S.touch; $('body').checked = S.body; $('body-l').hidden = !S.touch; $('who').hidden = !(S.touch || S.autobody); $('pt').hidden = !(S.touch && f);
+  $('touch').checked = S.touch; $('body').checked = S.body; $('body-l').hidden = !S.touch; $('autog').checked = S.autog; $('autog-l').hidden = !S.touch; $('who').hidden = !(S.touch || S.autobody); $('pt').hidden = !(S.touch && f);
   $('autobody').checked = S.autobody; $('bt').hidden = !(S.autobody && poses.length > 0);
   $('liq').checked = liqOn; $('liq-box').hidden = !liqOn; document.body.classList.toggle('reshaping', liqOn);
   $('qundo').disabled = $('qclear').disabled = !warpStrokes.length;
@@ -1778,7 +1860,7 @@ function sync() {
     for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','butt','lift','arm','leg','tall','shoulder','bsize','bstr']) { const v = BODY.includes(k) ? (f && f.b ? f.b[k] || 0 : 0) : f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'butt' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','dchin','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','butt','lift','arm','leg','tall','shoulder','bsize','bstr']) { const v = BODY.includes(k) ? (f && f.b ? f.b[k] || 0 : 0) : f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'butt' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
   for (const b of $('brands').children) b.setAttribute('aria-pressed', b.dataset.b === S.brand);
@@ -1852,7 +1934,7 @@ async function save() {
   if (ready) return share(ready);
   const b = $('save'); b.disabled = true; b.textContent = T('Saving…');
   try {
-    await Promise.all([job, poseJob, bodyJob]);                                  // wait for faces, poses, and the person mask
+    await Promise.all([job, poseJob, bodyJob]); await guessJob;                                  // wait for faces, poses, and the person mask
     const out = document.createElement('canvas');
     compose(out, lookNow(), 1e5, {frame: frameNow()});
     const w = out.width, h = out.height, blob = await new Promise(r => out.toBlob(r, 'image/jpeg', .93));
@@ -1895,8 +1977,11 @@ $('debug').onchange = () => draw();
 $('debug').parentNode.hidden = !new URLSearchParams(location.search).has('debug');
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
 for (const k of FACE) if (k !== 'pal' && k !== 'mk') $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = +e.target.value; sync(); };
+$('autog').onchange = e => { S.autog = e.target.checked; if (!info) return;
+  for (const f of faces) if (!f.picked) { if (!S.autog) { f.s.mk = S.mk; f.wait = false; } else if (f.guess) f.s.mk = autoStyle(f); }
+  guessJob = guessStyles(); if (faces.done && S.touch) $('pnote').textContent = faceNote(); paintMasks(); sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };
-$('all').onclick = () => { for (const f of faces) if (f.on) { f.s = {...faces[cur].s}; f.b = {...(faces[cur].b || {})}; } paintMasks(); sync(); };
+$('all').onclick = () => { for (const f of faces) if (f.on) { f.s = {...faces[cur].s}; f.b = {...(faces[cur].b || {})}; f.picked = true; f.wait = false; } paintMasks(); sync(); };
 $('who').onclick = e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; sync(); } };
 let mg = 'Women', mgFor = '';
 { const hex = c => 'rgb(' + c.map(v => Math.round(v*255)) + ')';                 // colours are set from script: the site's security policy blocks style attributes
@@ -1905,10 +1990,13 @@ let mg = 'Women', mgFor = '';
     `conic-gradient(${hex(q.lip)} 0 50%, ${hex(q.lid.map(v => v*.8))} 0 75%, ${hex(q.blush.map((v, i) => v*[.98,.72,.7][i]))} 0)` : 'conic-gradient(#d9a,#fc9,#c66,#a47,#d9a)'; });
   $('pal').onclick = e => { const b = e.target.closest('button'), f = faces[cur]; if (!b || !f) return; f.s.pal = S.pal = b.dataset.id; sync(); };
   $('mg').innerHTML = ['Women', 'Men'].map(g => `<button data-g="${g}"></button>`).join('');
-  $('mg').onclick = e => { const b = e.target.closest('button'); if (b) { mg = b.dataset.g; sync(); } };
+  $('mg').onclick = e => { const b = e.target.closest('button'), f = faces[cur]; if (!b) return; mg = b.dataset.g;
+    if (f && f.s.mk !== 'none' && groupOf(f.s.mk) !== mg) { f.s.mk = S.mk = mg === 'Men' ? S.mkM : S.mkW; f.picked = true; f.wait = false; paintMasks(); }   // one tap moves this face to the other group
+    sync(); };
   $('mk').innerHTML = MAKEUP.map(m => `<button data-id="${m.id}" data-g="${m.id === 'none' ? '' : m.g || 'Women'}"><i></i><span></span></button>`).join('');
   MAKEUP.forEach((m, n) => { $('mk').children[n].firstChild.style.background = m.la ? hex(m.lip) : m.lip ? '#b3a59c' : 'linear-gradient(135deg, transparent 45%, #999 45% 55%, transparent 55%)'; });
-  $('mk').onclick = e => { const b = e.target.closest('button'), f = faces[cur]; if (!b || !f) return; f.s.mk = S.mk = b.dataset.id; paintMasks(); sync(); }; }
+  $('mk').onclick = e => { const b = e.target.closest('button'), f = faces[cur]; if (!b || !f) return; f.s.mk = S.mk = b.dataset.id; f.picked = true; f.wait = false;
+    if (b.dataset.g === 'Men') S.mkM = S.mk; else if (b.dataset.g === 'Women') S.mkW = S.mk; paintMasks(); sync(); }; }
 // Every label on the page, in the chosen language
 function labels() {
   document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en'; document.title = T('One click film');

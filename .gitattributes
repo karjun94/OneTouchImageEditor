@@ -2,3 +2,5 @@
 *.wasm binary
 *.task binary
 *.tflite binary
+*.bin binary
+face-api.esm.js -text

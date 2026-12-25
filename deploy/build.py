@@ -27,10 +27,11 @@ script = js[1].replace('/*MODELS*/', marks)
 
 for name, text in {'index.html': html, 'style.css': css[1], 'app.js': script}.items():
     (out / name).write_text(text, encoding='utf8', newline='\n')
-for name in ('vision_wasm_internal.js', 'vision_wasm_internal.wasm', *models):
+# face-api.esm.js and the age_gender_model files: the small model that picks a men's or women's makeup style (MIT, @vladmandic/face-api 1.7.15)
+for name in ('vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'face-api.esm.js', 'face-api.LICENSE.txt', 'age_gender_model.bin', 'age_gender_model-weights_manifest.json', *models):
     shutil.copy(src / name, out / name)
 # Ready-made compressed copies: smaller than nginx's own, and sent whole with a known length.
-for name in ('app.js', 'style.css', 'vision_wasm_internal.js', 'vision_wasm_internal.wasm'):
+for name in ('app.js', 'style.css', 'vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'face-api.esm.js'):
     (out / (name + '.gz')).write_bytes(gzip.compress((out / name).read_bytes(), 9, mtime=0))
 
 pin = base64.b64encode(hashlib.sha256(imap[1].encode()).digest()).decode()

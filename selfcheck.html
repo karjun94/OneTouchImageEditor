@@ -152,6 +152,7 @@ async function run() {
       if (!await until(() => mark() !== before, 15000)) return {ok: false, info: 'The test photo did not open.'};
       await settle(400); await tick('touch', true);
       face = await until(() => el('who').children.length > 0, 60000);
+      if (face) await until(() => el('who').dataset.styles === 'done', 60000);     // the makeup style for each face is chosen a moment later
       if (face) { await settle(500); d.querySelector('#mk [data-id=none]').click(); await settle(); await set('eyes', 0); await set('sculpt', 0); }
       return {ok: face, info: face ? `${el('who').children.length} face(s).` : el('pnote').textContent};
     });
@@ -168,6 +169,30 @@ async function run() {
     await check('Contour shades the same area with and without the body mask', needFace(async () => {
       await tick('body', false); const off = await contour(); await tick('body', true); const on = await contour();
       return sameContour(off, on);
+    }));
+    await check('A makeup style is picked for the face, and one tap changes it', needFace(async () => {
+      const pressed = id => { const b = [...el(id).children].find(b => b.getAttribute('aria-pressed') === 'true'); return b ? (id === 'mg' ? b.dataset.g : b.dataset.id) : ''; };
+      const tap = async b => { b.click(); await sleep(400); };
+      el('who').children[0].click(); await sleep(300);
+      const settled = el('who').dataset.styles === 'done', noted = /automatically|自动/.test(el('pnote').textContent), first = pressed('mk');
+      await tap([...el('mk').children].find(b => b.dataset.id === 'korean')); const a = grab();
+      await tap([...el('mg').children].find(b => b.dataset.g === 'Men')); const men = pressed('mk'), changed = diff(grab(), a).share;
+      await tap([...el('mg').children].find(b => b.dataset.g === 'Women')); await tap([...el('mk').children].find(b => b.dataset.id === 'korean'));
+      const back = diff(grab(), a).share;
+      return {ok: settled && noted && !!first && men === 'mclean' && changed > .01 && back < MAX_IDLE,
+        info: `Started on "${first}". Tapping Men moved the face to "${men}" and changed ${pct(changed)} of the picture; back on Korean dewy it differs by ${pct(back)}.`};
+    }));
+    await check('Double chin shades a small area lower than Contour', needFace(async () => {
+      // Where the changed pixels are (0 = top of the picture, 1 = bottom) and whether they got darker.
+      const where = (a, b) => { const v = el('view'), W = v.width; let n = 0, sy = 0, sum = 0;
+        for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 6) { n++; sy += Math.floor(i/4/W); sum += a[i]+a[i+1]+a[i+2]-b[i]-b[i+1]-b[i+2]; }
+        return {share: n/(a.length/4)*100, y: n ? sy/n/v.height : 0, mean: n ? sum/n/3 : 0}; };
+      await set('sculpt', 0); await set('dchin', 0); const a = grab();
+      await set('sculpt', 100); const c = where(grab(), a); await set('sculpt', 0);
+      await set('dchin', 100); const d = where(grab(), a); await set('dchin', 0);
+      const back = diff(grab(), a).share;
+      return {ok: d.share > .02 && d.share < 6 && d.mean < 0 && d.y > c.y && back < MAX_IDLE,
+        info: `Double chin 100 changes ${pct(d.share)} of the picture by ${d.mean.toFixed(0)} levels, centred ${(d.y*100).toFixed(0)}% of the way down; Contour is centred ${(c.y*100).toFixed(0)}% down. Back at 0 it differs by ${pct(back)}.`};
     }));
     await check('Ticking Auto body reshape with every dial at 0 changes nothing', needFace(async () => {
       const dials = [...d.querySelectorAll('#bt input[type=range]')];
