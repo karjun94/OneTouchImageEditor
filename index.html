@@ -210,7 +210,7 @@ const ZH = {
   'Adds a border to the saved photo.':'给保存的照片加上边框。',
   'Balances exposure and colour cast before the look is applied.':'套用滤镜前先平衡曝光和偏色。',
   'Double-tap a slider to reset it. Press and hold the photo to see the original.':'双击滑块可恢复默认值。按住照片可查看原图。',
-  'How strong the makeup is. 100 is an everyday look and 200 is bold.':'妆容的浓淡。100 是日常妆感，200 是浓妆。', 'On a face seen from the side, lip colour and blush are left off.':'侧脸不会上唇色和腮红。',
+  'How strong the makeup is. 100 is an everyday look and 200 is bold.':'妆容的浓淡。100 是日常妆感，200 是浓妆。', 'On a face seen from the side, lip colour is left off when the lips cannot be found.':'侧脸找不到嘴唇时，不会上唇色。',
   'Shading under the cheekbones and along the jaw. It does not change the face shape.':'在颧骨下方和下颌线加阴影，不会改变脸型。',
   'Softens blemishes and skin texture while keeping edges sharp.':'柔化瑕疵和肤质，同时保持轮廓清晰。',
   'Adds light to this face only.':'只提亮这一张脸。', 'Adds light to this person\'s face and, with body skin on, the rest of their skin.':'提亮这个人的脸；开启身体皮肤后，也会提亮其余皮肤。', 'Brightens the eyes.':'让眼睛更明亮。', 'Include body skin':'包括身体皮肤', 'Smooth skin, Brighten face and Skin tone also cover the neck, arms and legs. Each area follows the nearest face.':'磨皮、脸部提亮和肤色也会作用于脖子、手臂和腿。每个部位跟随最近的那张脸的设置。',
@@ -1355,8 +1355,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
     const frontal = eyeW > f.w * 0.28;
     U.SM[i] = frontal ? (c.smile || 0) / 100 : 0;
     if (!m.lip) return;
-    const flat = 1-sideOn(f);                                                     // lips and cheeks cannot be placed on a profile
-    U.K.set([m.la*z*MKG[0]*flat, m.ba*z*MKG[1]*flat, m.sa*z*MKG[2], z*MKG[3]], i*4);                    // coats of lip colour, blush, eyeshadow and liner; nothing is capped here
+    U.K.set([m.la*z*MKG[0], m.ba*z*MKG[1], m.sa*z*MKG[2], z*MKG[3]], i*4);                    // coats of lip colour, blush, eyeshadow and liner; nothing is capped here
     U.lip.set([...m.lip, m.glow*z], i*4); U.blush.set(m.blush, i*3); U.lid.set(m.lid, i*3);
   });
   for (const n in U) {
@@ -1478,7 +1477,7 @@ function faceNote() {
   const n = faces.length, bad = faces.filter(f => f.ev && f.ev.bad).length;
   let t = !n ? T('No faces found in this photo.') : n === 1 ? T('Found 1 face. Makeup is meant for adults.') : tf('Found {n} faces. Tap one to edit it; the dials change only that face. Makeup is meant for adults.', {n});
   if (bad) t += ' ' + (n === 1 ? T('This face is turned too far or too covered to place makeup, so it is left untouched.') : bad === 1 ? T('1 of them is turned too far or too covered to place makeup, so it is left untouched.') : tf('{n} of them are turned too far or too covered to place makeup, so they are left untouched.', {n: bad}));
-  if (S.touch && faces.some(f => !(f.ev && f.ev.bad) && sideOn(f) > .5)) t += ' ' + T('On a face seen from the side, lip colour and blush are left off.');
+  if (S.touch && faces.some(f => !(f.ev && f.ev.bad) && f.noLips)) t += ' ' + T('On a face seen from the side, lip colour is left off when the lips cannot be found.');
   if (S.autog && S.touch && faces.some(f => f.guess)) t += ' ' + T("Each face started with a men's or women's makeup style picked automatically. It is a guess: tap a face to change it.");
   return t;
 }
@@ -1521,7 +1520,7 @@ async function guessStyles() {
   } catch (e) { console.error(e); }                                            // the styles simply stay as they were
   if (no !== photoNo) return;
   for (const f of faces) f.wait = false;
-  $('who').dataset.styles = 'done'; $('pnote').textContent = faceNote(); paintMasks(); sync();
+  paintMasks(); $('who').dataset.styles = 'done'; $('pnote').textContent = faceNote(); sync();
 }
 function showFaces() {
   cur = 0;
@@ -1628,6 +1627,57 @@ function lipPatch(f, grad) {
   m.putImageData(g, 0, 0);
   return [m.canvas, x0, y0, bw, H/z];
 }
+// On a face seen from the side the face points put the mouth in the wrong place, up to a sixth of the face away.
+// The lips are found by their own colour instead: a patch of skin below the nose that is redder than the cheek.
+// Returns nothing when no clear patch is found, and the face then gets no lip colour.
+function sideLips(f) {
+  const lips = LIPS.map(i => f.p[i]), c = [lips.reduce((a, p) => a+p[0], 0)/20, lips.reduce((a, p) => a+p[1], 0)/20], R = f.w*.4, N = 120, px = 2*R/N;
+  const mk = (w, h) => { const k = document.createElement('canvas'); k.width = w; k.height = h; return k.getContext('2d', {willReadFrequently: true}); };
+  const g = mk(N, N); g.imageSmoothingQuality = 'high'; g.drawImage(src, c[0]-R, c[1]-R, 2*R, 2*R, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N).data, red = (a, i) => (a[i]-a[i+1])/(a[i]+a[i+1]+a[i+2]+1), lum = (a, i) => (a[i]*.2126+a[i+1]*.7152+a[i+2]*.0722)/255;
+  // the cheek that faces the camera is the skin reference
+  const q = f.p[nearSide(f).cheek], sk = mk(12, 12); sk.drawImage(src, q[0]-f.w*.08, q[1]-f.w*.08, f.w*.16, f.w*.16, 0, 0, 12, 12);
+  const sd = sk.getImageData(0, 0, 12, 12).data, median = l => l.sort((a, b) => a-b)[l.length>>1], all = [...Array(144).keys()];
+  const sr = median(all.map(i => red(sd, i*4))), sy = median(all.map(i => lum(sd, i*4))) || 1;
+  const len = dist(f.p[10], f.p[152]) || 1, down = [(f.p[152][0]-f.p[10][0])/len, (f.p[152][1]-f.p[10][1])/len], nose = f.p[1];
+  const below = (x, y) => ((c[0]-R+(x+.5)*px-nose[0])*down[0]+(c[1]-R+(y+.5)*px-nose[1])*down[1])/f.w;   // how far below the nose tip, in face widths
+  const lip = new Uint8Array(N*N), skin = new Uint8Array(N*N), val = new Float32Array(N*N), step = (a, b, x) => { x = clamp((x-a)/(b-a), 0, 1); return x*x*(3-2*x); };
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+    if (!d[i*4+3]) continue;                                                   // outside the photo
+    const t = red(d, i*4)-sr, l = lum(d, i*4)/sy, b = below(x, y);
+    skin[i] = Math.abs(t) < .03 && l > .6 && l < 1.5;
+    if (t > .022 && l > .45 && l < 1.15 && b > .08 && b < .7) { lip[i] = 1; val[i] = step(.022, .05, t); }   // teeth and the dark of an open mouth fail this
+  }
+  // Join the red pixels into patches and keep the one that looks most like lips.
+  const tag = new Int32Array(N*N), found = [], ear = f.p[nearSide(f).edge], bl = dist(ear, nose) || 1, back = [(ear[0]-nose[0])/bl, (ear[1]-nose[1])/bl];
+  let ids = 0;
+  for (let i0 = 0; i0 < N*N; i0++) if (lip[i0] && !tag[i0]) {
+    const id = ++ids, todo = [i0], mine = []; tag[i0] = id; let n = 0, sum = 0, sx = 0, sy2 = 0, rim = 0, onSkin = 0, edge = false;
+    while (todo.length) { const i = todo.pop(), x = i%N, y = (i-x)/N; mine.push(i); n++; sum += val[i]; sx += x; sy2 += y; if (!x || !y || x === N-1 || y === N-1) edge = true;
+      for (const [u, v] of [[x-1, y], [x+1, y], [x, y-1], [x, y+1]]) { if (u < 0 || v < 0 || u >= N || v >= N) continue; const j = v*N+u;
+        if (lip[j]) { if (!tag[j]) { tag[j] = id; todo.push(j); } } else { rim++; onSkin += skin[j]; } } }
+    const area = n*px*px/(f.w*f.w), at = [sx/n, sy2/n], b = below(...at), far = Math.hypot(at[0]-N/2, at[1]-N/2)*px/f.w;
+    // Lips are the front edge of the face: going back towards the ear from a lip there is skin straight away.
+    // Something red in front of the face has background, teeth or the open mouth behind it instead.
+    let backed = 0;
+    for (const i of mine) { const x = i%N, y = (i-x)/N; let k = 1, j = i;
+      for (; k < 40; k++) { const u = Math.round(x+back[0]*k), v = Math.round(y+back[1]*k); if (u < 0 || v < 0 || u >= N || v >= N) { j = -1; break; } j = v*N+u; if (tag[j] !== id) break; }
+      if (j < 0 || k === 40) continue; let hit = 0;
+      for (let e = 0; e < 4; e++) { const u = Math.round(x+back[0]*(k+e)), v = Math.round(y+back[1]*(k+e)); if (u >= 0 && v >= 0 && u < N && v < N) hit += skin[v*N+u]; }
+      if (hit >= 3) backed++; }
+    // lips also sit on skin, are small, and do not run off the edge of the search window the way a red background does
+    if (area > .0015 && area < .05 && !edge && onSkin/rim > .35 && backed/n > .6 && b > .15 && b < .62) found.push({id, at, score: sum/(1+(far/.25)**2)});
+  }
+  const good = found.sort((a, b) => b.score-a.score);
+  if (!good.length) return null;
+  const keep = new Set(good.filter(o => o === good[0] || (o.score > good[0].score*.25 && Math.hypot(o.at[0]-good[0].at[0], o.at[1]-good[0].at[1])*px < f.w*.14)).map(o => o.id));   // upper and lower lip can be two patches
+  let m = new Float32Array(N*N); for (let i = 0; i < N*N; i++) if (keep.has(tag[i])) m[i] = val[i];
+  for (let pass = 0; pass < 2; pass++) { const o = new Float32Array(N*N);                                // soften the edge
+    for (let y = 1; y < N-1; y++) for (let x = 1; x < N-1; x++) { const i = y*N+x; o[i] = (m[i]*4+m[i-1]+m[i+1]+m[i-N]+m[i+N])/8; } m = o; }
+  const out = mk(N, N), im = out.createImageData(N, N); for (let i = 0; i < N*N; i++) { im.data[i*4] = 255*m[i]; im.data[i*4+3] = 255; } out.putImageData(im, 0, 0);
+  return [out.canvas, c[0]-R, c[1]-R, 2*R, 2*R];
+}
+function nearSide(f) { const half = SIDES.map(s => dist(f.p[s.edge], f.p[1])); return SIDES[half[0] > half[1] ? 0 : 1]; }   // the side of the face that faces the camera
 function paintMasks() {
   const k = Math.min(1, 2048/Math.max(src.width, src.height)), mk = () => { const c = document.createElement('canvas'); c.width = Math.round(src.width*k); c.height = Math.round(src.height*k);
     const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.globalCompositeOperation = 'lighter'; x.lineCap = x.lineJoin = 'round'; return x; };
@@ -1642,7 +1692,11 @@ function paintMasks() {
       x.restore(); };
     const at = l => l.map(P), nose = P(1), oval = at(OVAL), len = dist(P(10), P(152)) || 1;
     const down = [(P(152)[0]-P(10)[0])/len, (P(152)[1]-P(10)[1])/len], move = (p, n) => [p[0]+down[0]*w*n, p[1]+down[1]*w*n];   // follows a tilted head
-    if (K.lip) { const [c, x, y, cw, ch] = lipPatch(f, K.grad); A.imageSmoothingQuality = 'high'; A.globalAlpha = f.ev.mouth; A.drawImage(c, x*k, y*k, cw*k, ch*k); A.globalAlpha = 1; }
+    const turn = sideOn(f); f.noLips = false;                                    // 1 on a full side view, where the face points cannot place lips or cheeks
+    if (K.lip) { A.imageSmoothingQuality = 'high';
+      if (turn < 1) { const [c, x, y, cw, ch] = lipPatch(f, K.grad); A.globalAlpha = f.ev.mouth*(1-turn); A.drawImage(c, x*k, y*k, cw*k, ch*k); }
+      if (turn > 0) { const found = sideLips(f); f.noLips = !found && turn > .5; if (found) { const [c, x, y, cw, ch] = found; A.globalAlpha = turn; A.drawImage(c, x*k, y*k, cw*k, ch*k); } }
+      A.globalAlpha = 1; }
     // On a turned head the far eye and brow can sit outside the face outline; holes are kept inside it.
     const mid = [oval.reduce((a, p) => a+p[0], 0)/36, oval.reduce((a, p) => a+p[1], 0)/36];
     const within = q => { let c = false; for (let i = 0, j = 35; i < 36; j = i++) { const a = oval[i], b = oval[j]; if ((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < (b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0]) c = !c; } return c; };
@@ -1667,8 +1721,13 @@ function paintMasks() {
       const [c, rad, flat] = K.at === 'under' ? [mix(P(s.cheek), P(s.low[2]), .42), w*.23*(.55+.45*seen), .50] : K.at === 'lift' ? [mix(P(s.cheek), P(s.edge), .42), w*.22*(.55+.45*seen), .52] : [mix(P(s.cheek), P(s.edge), .16), w*.21*(.55+.45*seen), .68];
       A.save(); A.beginPath(); oval.forEach((p, i) => A[i ? 'lineTo' : 'moveTo'](...p)); A.clip();
       A.beginPath(); A.rect(0, 0, A.canvas.width, A.canvas.height); at(s.eye).forEach((p, i) => A[i ? 'lineTo' : 'moveTo'](...p)); A.closePath(); A.clip('evenodd');   // never on the eye itself
-      const g = A.createRadialGradient(0, 0, 0, 0, 0, rad); for (let i = 0; i <= 8; i++) g.addColorStop(i/8, `rgba(0,255,0,${seen*Math.cos(i/8*Math.PI/2)**2})`);
+      const g = A.createRadialGradient(0, 0, 0, 0, 0, rad); for (let i = 0; i <= 8; i++) g.addColorStop(i/8, `rgba(0,255,0,${seen*(1-turn)*Math.cos(i/8*Math.PI/2)**2})`);
       const e = move(P(s.edge), K.at === 'under' ? -.02 : -.12); A.translate(...c); A.rotate(Math.atan2(e[1]-c[1], e[0]-c[0])); A.scale(1, flat); A.fillStyle = g; A.fillRect(-rad, -rad, 2*rad, 2*rad); A.restore();
+    }
+    if (K.lip && turn > 0) {                                                     // side view: one blush on the cheek that faces the camera
+      const s = nearSide(f), c = P(s.cheek), e = P(s.edge), rad = w*.27, g = A.createRadialGradient(0, 0, 0, 0, 0, rad);
+      for (let i = 0; i <= 8; i++) g.addColorStop(i/8, `rgba(0,255,0,${.7*turn*f.ev.cheek[SIDES.indexOf(s)]*Math.cos(i/8*Math.PI/2)**2})`);
+      A.save(); A.translate(...c); A.rotate(Math.atan2(e[1]-c[1], e[0]-c[0])); A.scale(1, .7); A.fillStyle = g; A.fillRect(-rad, -rad, 2*rad, 2*rad); A.restore();
     }
   }
   if (body && S.body) C.drawImage(body.skin, 0, 0, C.canvas.width, C.canvas.height);   // blue channel: body skin (skin-only copy)
