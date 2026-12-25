@@ -1298,7 +1298,7 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), DC: new Float32Array(40), DJ: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
   const centre = p => [(p[11].x+p[12].x)*src.width/2, (p[11].y+p[12].y)*src.height/2];
   const moved = p => p.face >= 0 && faces[p.face] && faces[p.face].b && BODY.some(k => faces[p.face].b[k]);
-  const active = poses.filter(moved), gapTo = p => Math.min(...active.map(a => Math.hypot(centre(a)[0]-centre(p)[0], centre(a)[1]-centre(p)[1])));
+  const active = poses.filter(moved).sort((a, b) => (b.face === cur) - (a.face === cur)), gapTo = p => Math.min(...active.map(a => Math.hypot(centre(a)[0]-centre(p)[0], centre(a)[1]-centre(p)[1])));
   const shown = active.length ? [...active, ...poses.filter(p => !moved(p)).sort((a, b) => gapTo(a)-gapTo(b))].slice(0, 4) : [];
   if (warp && set.autobody) shown.forEach((lm, i) => {
     const sc = lm.sideScale ?? 1;
@@ -1769,15 +1769,18 @@ function bodyNote() {
   if (n > 4) t += ' ' + T('Dials work on up to four people at a time.');
   return t;
 }
+let poseRun = 0;
 async function findPoses() {
-  const no = photoNo; $('bnote').textContent = T(poser ? 'Looking for bodies…' : 'Loading body detection…');
+  const no = photoNo, run = ++poseRun,
+        stale = () => no !== photoNo || run !== poseRun || !S.autobody;
+  $('bnote').textContent = T(poser ? 'Looking for bodies…' : 'Loading body detection…');
   try {
     poser ||= await (poseLoading ||= getPoser().finally(() => poseLoading = null));
-    if (no !== photoNo || !S.autobody) return;
+    if (stale()) return;
     $('bnote').textContent = T('Looking for bodies…'); await new Promise(r => setTimeout(r, 30));
-    if (no !== photoNo) return;
+    if (stale()) return;
     await faceJob;
-    if (no !== photoNo || !S.autobody) return;
+    if (stale()) return;
     const W = src.width, H = src.height;
     const look = (x, y, w, h) => {
       const k = Math.min(1, 1024/Math.max(w, h)), c = document.createElement('canvas');
@@ -1793,10 +1796,22 @@ async function findPoses() {
       const x0 = Math.max(0, f.cx-reach(-1)), x1 = Math.min(W, f.cx+reach(1)), y0 = Math.max(0, f.cy-2*f.w), y1 = Math.min(H, f.cy+10.5*f.w);
       const got = look(x0, y0, x1-x0, y1-y0);
       if (x0 <= 0 && y0 <= 0 && x1 >= W && y1 >= H) whole = got;
-      let best = null, bd = .6*f.w;
-      for (const g of got) { const d = Math.hypot(g.lm[0].x*W-f.p[1][0], g.lm[0].y*H-f.p[1][1]); if (d < bd) { bd = d; best = g; } }
+      const mine = list => { let best = null, bd = .6*f.w;
+        for (const g of list) { const d = Math.hypot(g.lm[0].x*W-f.p[1][0], g.lm[0].y*H-f.p[1][1]); if (d < bd) { bd = d; best = g; } }
+        return best; };
+      const past = (g, c) => POSE_IDX.map(i => g.lm[i]).filter(q => (q.visibility ?? 1) > .22 &&
+        ((c[0] > 0 && q.x*W < c[0]) || (c[2] < W && q.x*W > c[2]) || (c[1] > 0 && q.y*H < c[1]) || (c[3] < H && q.y*H > c[3])));
+      let best = mine(got), box = [x0, y0, x1, y1], out = best ? past(best, box) : [];
+      if (out.length) {
+        const m = .6*f.w, xs = out.map(q => q.x*W), ys = out.map(q => q.y*H);
+        box = [Math.max(0, Math.min(x0, ...xs.map(v => v-m))), Math.max(0, Math.min(y0, ...ys.map(v => v-m))),
+               Math.min(W, Math.max(x1, ...xs.map(v => v+m))), Math.min(H, Math.max(y1, ...ys.map(v => v+m)))];
+        const again = mine(look(box[0], box[1], box[2]-box[0], box[3]-box[1]));
+        if (again) best = again; else box = [x0, y0, x1, y1];
+        for (const q of past(best, box)) q.visibility = 0;
+      }
       if (best) paired.push(best);
-      await new Promise(r => setTimeout(r)); if (no !== photoNo) return;
+      await new Promise(r => setTimeout(r)); if (stale()) return;
     }
     const top = g => [(g.lm[11].x+g.lm[12].x)*W/2, (g.lm[11].y+g.lm[12].y)*H/2], tall = g => Math.hypot((g.lm[23].x+g.lm[24].x)*W/2-top(g)[0], (g.lm[23].y+g.lm[24].y)*H/2-top(g)[1]);
     for (const g of whole || look(0, 0, W, H)) if (!paired.some(o => Math.hypot(top(o)[0]-top(g)[0], top(o)[1]-top(g)[1]) < .45*Math.max(tall(o), tall(g)))) paired.push(g);
@@ -1825,7 +1840,7 @@ async function findPoses() {
     $('bnote').textContent = bodyNote(); sync();
     bodyJob = findBody();
     await bodyJob;
-  } catch (e) { console.error(e); if (no === photoNo) $('bnote').textContent = T('Body detection could not load. Untick and tick the box to try again.'); }
+  } catch (e) { console.error(e); if (!stale()) $('bnote').textContent = T('Body detection could not load. Untick and tick the box to try again.'); }
 }
 function startPoses() { if (S.autobody && !poses.done) poseJob = findPoses(); }
 
