@@ -228,6 +228,8 @@ const ZH = {
   'Loading body detection…':'正在载入身体识别…', 'Looking for bodies…':'正在寻找身体…',
   'Body detection could not load. Untick and tick the box to try again.':'身体识别载入失败。取消勾选再重新勾选即可重试。',
   'No body found in this photo.':'这张照片里没有找到身体。', 'Found 1 body.':'找到 1 个人体。', 'Found {n} bodies.':'找到 {n} 个人体。',
+  '{s} side-on.':'{s} 个侧身。', '1 body has no face, so its dials do nothing.':'1 个人体没有脸，所以它的滑块没有作用。',
+  '{u} bodies have no face, so their dials do nothing.':'{u} 个人体没有脸，所以它们的滑块没有作用。',
   'Found 1 body (side view – person outline active).':'找到 1 个人体（侧身 – 人体轮廓塑形已启用）。',
   'Found {n} bodies (side views – person outline on those).':'找到 {n} 个人体（侧身 – 人体轮廓塑形已启用）。',
   'Found {n} bodies ({s} side-on – person outline on those).':'找到 {n} 个人体（其中 {s} 个侧身 – 人体轮廓塑形已启用）。',
@@ -436,6 +438,7 @@ const PALETTES = [
   {id:'olive',    name:'Olive green',   lip:[.66,.30,.24], blush:[1,.78,.66],  lid:[.54,.64,.36]}
 ];
 const FACE = ['mk','pal','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile'];  // settings each face has for itself
+const BODY = ['waist','chest','hip','butt','lift','arm','leg','tall','shoulder'];  // body dials, also per face
 const DEF = {look:'auto', str:100, grain:100, warm:0, bri:0, flash:0, frame:'auto', bal:true, brand:'All', touch:false, body:true, mk:'korean', pal:'own', mks:100, sculpt:0, smooth:35, face:10, tone:0, eyes:25, slim:0, bigeyes:0, nose:0, chin:0, smile:0, autobody:false, waist:0, chest:0, hip:0, butt:0, lift:0, arm:0, leg:0, tall:0, shoulder:0, bsize:65, bstr:50};
 const KEY = 'one-click-film';
 let S = {...DEF};
@@ -457,7 +460,7 @@ uniform highp sampler2D dField;
 uniform float on, warpOn, bodyOn, dbg;         // dbg: 1 = fold view, 2 = weight view
 uniform vec4 F[10], T[10], K[10], X[10], E[10], N[10], FA[10];  // X: skin tone, slim, bigeyes, nose; E: eyes; N: nose, chin; FA: axis, chinVal, eyeRad
 uniform float SM[10];  // smile straighten amount per face
-uniform vec4 BP[24], BS1[4], BS2[4];
+uniform vec4 BP[24], BS1[4], BS2[4], BOX[4];
 uniform float BT[4], BL[4], SV[4];     // butt amount, butt lift, side amount from JS
 //         // F: centre, size, smoothing radius   T: smooth, light, eyes, contour   K: lips, blush, lids, lines
 uniform vec4 lip[10]; uniform vec3 blush[10], lid[10];   // lip.a: under-eye glow
@@ -853,6 +856,10 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     torso *= (1.0 - freeze) * smoothstep(0.05, 0.40, bodyMask);
     limbs *= (1.0 - freeze);
     vec2 bd = torso + limbs;
+    // Fade outside this body's own region so a neighbour does not move.
+    vec2 own = (uv - BOX[i].xy) / max(BOX[i].zw, vec2(0.01));
+    float ownFade = 1.0 - smoothstep(0.85, 1.15, length(own));
+    bd *= ownFade;
     float cap = bodyW * 0.28;
     float mag = length(bd);
     if (mag > cap) bd *= cap / mag;
@@ -1235,32 +1242,39 @@ function compose(out, L, longSide, {frame = 'none', raw = 0, set = S, maxArea = 
   film.set('on', +(set.touch && faces.some(f => f.on)));
   film.set('bodyOn', +(warp && set.autobody && poses.length > 0));
   film.set('dbg', dbg);
-  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
+  const U = {F: new Float32Array(40), T: new Float32Array(40), K: new Float32Array(40), X: new Float32Array(40), E: new Float32Array(40), N: new Float32Array(40), FA: new Float32Array(40), BP: new Float32Array(96), BS1: new Float32Array(16), BS2: new Float32Array(16), BOX: new Float32Array(16), BT: new Float32Array(4), BL: new Float32Array(4), SV: new Float32Array(4), lip: new Float32Array(40), blush: new Float32Array(30), lid: new Float32Array(30), SM: new Float32Array(10)};
   if (warp && set.autobody) poses.slice(0, 4).forEach((lm, i) => {
-    const sc = lm.sideScale ?? 1; // < 1 on strong side views
-    // Silhouette effects (waist / arms / legs / side-mode chest & hip) stay nearly full strength.
-    // Pure left/right width changes (frontal chest, hip, shoulder) stay reduced on side views.
+    const sc = lm.sideScale ?? 1;
     const scSilhouette = Math.max(sc, 0.85);
     const scWidth = sc;
+    const face = lm.face >= 0 ? faces[lm.face] : null;
+    const b = face ? face.b : Object.fromEntries(BODY.map(k => [k, 0]));
     POSE_IDX.forEach((idx, j) => {
       const q = lm[idx];
       U.BP.set(q && (q.visibility ?? 1) > .22 ? [q.x, 1 - q.y] : [-100, -100], i * 24 + j * 2);
     });
     U.BS1.set([
-      (set.waist || 0) / 120 * scSilhouette,
-      (set.chest || 0) / 120 * scWidth,
-      (set.hip || 0) / 120 * scWidth,
-      (set.arm || 0) / 120 * scSilhouette
+      (b.waist || 0) / 120 * scSilhouette,
+      (b.chest || 0) / 120 * scWidth,
+      (b.hip || 0) / 120 * scWidth,
+      (b.arm || 0) / 120 * scSilhouette
     ], i * 4);
     U.BS2.set([
-      (set.leg || 0) / 120 * scSilhouette,
-      (set.tall || 0) / 120 * (sc > 0.5 ? sc : 0),
-      (set.shoulder || 0) / 120 * scWidth,
+      (b.leg || 0) / 120 * scSilhouette,
+      (b.tall || 0) / 120 * (sc > 0.5 ? sc : 0),
+      (b.shoulder || 0) / 120 * scWidth,
       1
     ], i * 4);
-    U.BT[i] = (set.butt || 0) / 120 * scWidth;
-    U.BL[i] = (set.lift || 0) / 120 * scSilhouette;
+    U.BT[i] = (b.butt || 0) / 120 * scWidth;
+    U.BL[i] = (b.lift || 0) / 120 * scSilhouette;
     U.SV[i] = lm.sideAmt ?? (lm.sideView ? 1 : 0);
+    const xs = [], ys = [];
+    POSE_IDX.forEach(idx => { const q = lm[idx]; if (q && (q.visibility ?? 1) > .22) { xs.push(q.x); ys.push(1 - q.y); } });
+    if (xs.length) {
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const hw = (Math.max(...xs) - Math.min(...xs)) / 2 + 0.15, hh = (Math.max(...ys) - Math.min(...ys)) / 2 + 0.15;
+      U.BOX.set([cx, cy, hw, hh], i * 4);
+    }
   });
   faces.forEach((f, i) => {                                                     // untouched faces are listed too, so nothing spills onto them
     U.F.set([f.cx/src.width, 1-f.cy/src.height, f.w*.6, f.w*.035], i*4);
@@ -1400,11 +1414,27 @@ function faceNote() {
 }
 function showFaces() {
   cur = 0;
+  for (const f of faces) { f.b = f.b || Object.fromEntries(BODY.map(k => [k, 0])); }
   let bad = 0; for (const f of faces) if (!f.ev) { f.ev = evidence(f); if (f.ev.bad) { f.on = false; bad++; } }
   $('who').innerHTML = faces.map((f, i) => `<button aria-label="${tf('Edit face {n}', {n: i+1})}" data-i="${i}"><canvas width="120" height="120"></canvas></button>`).join('');
   $('who').querySelectorAll('canvas').forEach((c, i) => { const f = faces[i], r = f.w*.8; c.getContext('2d').drawImage(src, f.cx-r, f.cy-r, 2*r, 2*r, 0, 0, 120, 120); });
   $('pnote').textContent = faceNote();
+  linkPoses();
   paintMasks(); sync();
+}
+function linkPoses() {
+  if (!faces.length || !poses.length) return;
+  for (const p of poses) {
+    const nose = p[0];
+    if (!nose) { p.face = -1; continue; }
+    const nx = nose.x * src.width, ny = nose.y * src.height;
+    let best = -1, bestD = 1e9;
+    faces.forEach((f, i) => {
+      const d = Math.hypot(nx - f.cx, ny - f.cy);
+      if (d < f.w * 1.2 && d < bestD) { best = i; bestD = d; }
+    });
+    p.face = best;
+  }
 }
 // Checks the photo itself at the places the face model points to. On a face that is turned away the model still
 // guesses a whole front-facing face, which puts eyes and lips over hair or background. Each feature is painted
@@ -1629,10 +1659,12 @@ async function getPoser() {
 function bodyNote() {
   const n = poses.length;
   if (!n) return T('No body found in this photo.');
+  const linked = poses.filter(p => p.face >= 0).length;
   const sides = poses.filter(p => p.sideView).length;
-  if (sides === n) return n === 1 ? T('Found 1 body (side view – person outline active).') : tf('Found {n} bodies (side views – person outline on those).', {n});
-  if (sides) return tf('Found {n} bodies ({s} side-on – person outline on those).', {n, s: sides});
-  return n === 1 ? T('Found 1 body.') : tf('Found {n} bodies.', {n});
+  let t = n === 1 ? T('Found 1 body.') : tf('Found {n} bodies.', {n});
+  if (sides) t += ' ' + tf('{s} side-on.', {s: sides});
+  if (linked < n) t += ' ' + (n - linked === 1 ? T('1 body has no face, so its dials do nothing.') : tf('{u} bodies have no face, so their dials do nothing.', {u: n - linked}));
+  return t;
 }
 async function findPoses() {
   const no = photoNo; $('bnote').textContent = T(poser ? 'Looking for bodies…' : 'Loading body detection…');
@@ -1667,6 +1699,7 @@ async function findPoses() {
       return Object.assign(lm, { sideView, sideAmt, sideScale: 1 - sideAmt * 0.65 });
     });
     poses.done = true;
+    linkPoses();
     $('bnote').textContent = bodyNote(); sync();
     bodyJob = findBody();
     await bodyJob;
@@ -1705,7 +1738,7 @@ function sync() {
     for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.id === f.s.pal); $('pal').parentNode.hidden = !MAKEUP.find(m => m.id === f.s.mk).lip;
     [...$('who').children].forEach((b, i) => { b.setAttribute('aria-pressed', i === cur); b.className = faces[i].on ? '' : 'off'; });
   }
-  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','butt','lift','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && FACE.includes(k) ? f.s[k] : S[k]; $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'butt' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
+  for (const k of ['str','grain','warm','bri','flash','mks','sculpt','smooth','face','tone','eyes','slim','bigeyes','nose','chin','smile','waist','chest','hip','butt','lift','arm','leg','tall','shoulder','bsize','bstr']) { const v = f && (FACE.includes(k) ? f.s[k] : BODY.includes(k) ? (f.b || {})[k] || 0 : S[k]); $(k).value = v; $('o-'+k).textContent = (k === 'warm' || k === 'bri' || k === 'tone' || k === 'chin' || k === 'chest' || k === 'hip' || k === 'butt' || k === 'shoulder') && v > 0 ? '+'+v : v; $(k).style.setProperty('--p', (v-$(k).min)/($(k).max-$(k).min)*100+'%'); }
   $('frame').value = S.frame; $('bal').checked = S.bal;
   for (const b of $('looks').children) { b.setAttribute('aria-pressed', b.dataset.id === S.look); b.hidden = S.brand !== 'All' && !!b.dataset.b && b.dataset.b !== S.brand; }
   for (const b of $('brands').children) b.setAttribute('aria-pressed', b.dataset.b === S.brand);
@@ -1815,14 +1848,15 @@ $('open').onclick = () => $('file').click();
 $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
 $('save').onclick = save;
 $('keep-x').onclick = () => { $('keep').hidden = true; };
-$('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch, autobody: S.autobody}; for (const f of faces) { f.s = pick(S); f.on = true; } warpStrokes = []; warpGrid.fill(0); uploadWarp(); paintMasks(); sync(); thumbs(); describe(); };
-for (const k of ['str','grain','warm','bri','flash','waist','chest','hip','butt','lift','arm','leg','tall','shoulder','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
+$('reset').onclick = () => { S = {...DEF, look: S.look, touch: S.touch, autobody: S.autobody}; for (const f of faces) { f.s = pick(S); f.b = Object.fromEntries(BODY.map(k => [k, 0])); f.on = true; } warpStrokes = []; warpGrid.fill(0); uploadWarp(); paintMasks(); sync(); thumbs(); describe(); };
+for (const k of ['str','grain','warm','bri','flash','bsize','bstr']) $(k).oninput = e => { S[k] = +e.target.value; sync(); };
+for (const k of BODY) $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.b = f.b || {}; f.b[k] = +e.target.value; sync(); };
 $('debug').onchange = () => draw();
 $('debug').parentNode.hidden = !new URLSearchParams(location.search).has('debug');
 // A face dial changes the chosen face only. S remembers it as the starting point for the next photo.
 for (const k of FACE) if (k !== 'pal' && k !== 'mk') $(k).oninput = e => { const f = faces[cur]; if (!f) return; f.s[k] = S[k] = +e.target.value; sync(); };
 $('fon').onchange = e => { faces[cur].on = e.target.checked; paintMasks(); sync(); };
-$('all').onclick = () => { for (const f of faces) if (f.on) f.s = {...faces[cur].s}; paintMasks(); sync(); };
+$('all').onclick = () => { for (const f of faces) if (f.on) { f.s = {...faces[cur].s}; f.b = {...(faces[cur].b || {})}; } paintMasks(); sync(); };
 $('who').onclick = e => { const b = e.target.closest('button'); if (b) { cur = +b.dataset.i; sync(); } };
 let mg = 'Women', mgFor = '';
 { const hex = c => 'rgb(' + c.map(v => Math.round(v*255)) + ')';                 // colours are set from script: the site's security policy blocks style attributes
