@@ -767,7 +767,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float dL = min(boneDist(p, shL, elL), boneDist(p, elL, wrL));
       float dR = min(boneDist(p, shR, elR), boneDist(p, elR, wrR));
       float w = 8.8 * armAmt * max(armRu, armRuR) * 0.22;
-      limbs += aL * nearFade(dR - dL, w) + aR * nearFade(dL - dR, w);
+      float coincide = 1.0 - smoothstep(bodyW * 0.08, bodyW * 0.20, abs(dL - dR));
+      limbs += mix(aL * nearFade(dR - dL, w) + aR * nearFade(dL - dR, w), aL, coincide);
     }
 
     // ---- Legs: outer edge of each segment, sized from that segment ----
@@ -784,7 +785,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float dL = min(boneDist(p, hpL, knL), boneDist(p, knL, anL));
       float dR = min(boneDist(p, hpR, knR), boneDist(p, knR, anR));
       float w = 8.8 * s2.x * max(thRuL, thRuR) * 0.22;
-      vec2 legs = legLv * nearFade(dR - dL, w) + legRv * nearFade(dL - dR, w);
+      float coincide = 1.0 - smoothstep(bodyW * 0.08, bodyW * 0.20, abs(dL - dR));
+      vec2 legs = mix(legLv * nearFade(dR - dL, w) + legRv * nearFade(dL - dR, w), legLv, coincide);
       if (abs(s1.z) > 0. || abs(BT[i]) > 0.) {
         float zb = 0.;
         if (abs(s1.z) > 0.) {
@@ -1432,16 +1434,19 @@ function showFaces() {
 }
 function linkPoses() {
   if (!faces.length || !poses.length) return;
+  const used = new Set();
   for (const p of poses) {
     const nose = p[0];
     if (!nose) { p.face = -1; continue; }
     const nx = nose.x * src.width, ny = nose.y * src.height;
     let best = -1, bestD = 1e9;
     faces.forEach((f, i) => {
+      if (used.has(i)) return;
       const d = Math.hypot(nx - f.cx, ny - f.cy);
       if (d < f.w * 1.2 && d < bestD) { best = i; bestD = d; }
     });
     p.face = best;
+    if (best >= 0) used.add(best);
   }
 }
 // Checks the photo itself at the places the face model points to. On a face that is turned away the model still
