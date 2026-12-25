@@ -1845,9 +1845,9 @@ async function findPoses() {
       if (bothShoulders && w && w[11] && w[12]) {
         const dx = w[12].x - w[11].x, dz = w[12].z - w[11].z;
         const span = Math.hypot(dx, dz) || 1;
-        sideAmt = Math.min(1, Math.abs(dz) / span / 0.85);
+        sideAmt = Math.min(1, Math.abs(dz) / span);
       }
-      const sideView = sideAmt > 0.55;
+      const sideView = sideAmt > 0.70;
       return Object.assign(lm, { sideView, sideAmt, sideScale: 1 - sideAmt * 0.65 });
     });
     poses.done = true;
