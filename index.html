@@ -596,6 +596,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
     float dOut = textureLod(dField, uv, 0.).r * res.x;
     float reachW = 1.0 - smoothstep(bodyW * 0.90, bodyW * 1.40, abs(u));
     vec2 torso = vec2(0.), limbs = vec2(0.);
+    float latSum = 0., latAmp = 0., latFloor = bodyW * 0.12;
 
     // ---- Tummy ----
     if (s1.x > 0.) {
@@ -606,8 +607,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float edge = 1.0 - smoothstep(0., W, abs(dOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.18, bodyW * 0.75, abs(u)));
           float amp = s1.x * 0.28 * bodyW * max(edge * 0.7, geo * 0.65);
-          float axis = smoothstep(0.0, max(bodyW * 0.14, abs(amp) * 2.2), abs(u));
-          torso += sd * (sign(u) * amp * axis * band * reachW * limbKeep * sideMix);
+          latAmp = max(latAmp, abs(amp)); latFloor = max(latFloor, bodyW * 0.14);
+          latSum += amp * band * reachW * limbKeep * sideMix;
         }
       }
       if (sideMix < 0.99) {
@@ -623,8 +624,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
           float amp = s1.x * 0.22 * bodyW * max(sil * 0.7, outer * 0.75);
-          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 2.2), abs(fu));
-          torso += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep * (1.0 - sideMix));
+          latAmp = max(latAmp, abs(amp));
+          latSum += amp * band * edgeF * limbKeep * (1.0 - sideMix);
         }
       }
     }
@@ -638,8 +639,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float edge = 1.0 - smoothstep(0., W, abs(dOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.12, bodyW * 0.55, abs(u)));
           float amp = -s1.y * 0.24 * bodyW * max(edge * 0.7, geo * 0.60);
-          float axis = smoothstep(0.0, max(bodyW * 0.14, abs(amp) * 2.2), abs(u));
-          torso += sd * (sign(u) * amp * axis * band * reachW * limbKeep * sideMix);
+          latAmp = max(latAmp, abs(amp)); latFloor = max(latFloor, bodyW * 0.14);
+          latSum += amp * band * reachW * limbKeep * sideMix;
         }
       }
       if (sideMix < 0.99 && shW > torH * .25) {
@@ -666,8 +667,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float edge = 1.0 - smoothstep(0., W, abs(dOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.75, abs(u)));
           float amp = -s1.z * 0.24 * bodyW * max(edge * 0.7, geo * 0.65);
-          float axis = smoothstep(0.0, max(bodyW * 0.14, abs(amp) * 2.2), abs(u));
-          torso += sd * (sign(u) * amp * axis * band * reachW * limbKeep * sideMix);
+          latAmp = max(latAmp, abs(amp)); latFloor = max(latFloor, bodyW * 0.14);
+          latSum += amp * band * reachW * limbKeep * sideMix;
         }
       }
       if (sideMix < 0.99) {
@@ -682,8 +683,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
           float amp = -s1.z * 0.22 * bodyW * max(sil * 0.7, outer * 0.75);
-          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 2.2), abs(fu));
-          torso += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep * (1.0 - sideMix));
+          latAmp = max(latAmp, abs(amp));
+          latSum += amp * band * edgeF * limbKeep * (1.0 - sideMix);
         }
       }
     }
@@ -697,8 +698,8 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float edge = 1.0 - smoothstep(0., W, abs(dOut));
           float geo = (1.0 - edge) * (1.0 - smoothstep(bodyW * 0.15, bodyW * 0.90, abs(u)));
           float amp = -BT[i] * 0.28 * bodyW * max(edge * 0.7, geo * 0.70);
-          float axis = smoothstep(0.0, max(bodyW * 0.16, abs(amp) * 2.2), abs(u));
-          torso += sd * (sign(u) * amp * axis * band * reachW * limbKeep * sideMix);
+          latAmp = max(latAmp, abs(amp)); latFloor = max(latFloor, bodyW * 0.16);
+          latSum += amp * band * reachW * limbKeep * sideMix;
         }
       }
       if (sideMix < 0.99) {
@@ -713,11 +714,15 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
           float sil = 1.0 - smoothstep(0., W, abs(dOut));
           float outer = smoothstep(0.35, 0.95, abs(fu) / rx);
           float amp = -BT[i] * 0.20 * bodyW * max(sil * 0.7, outer * 0.7);
-          float axis = smoothstep(0.0, max(bodyW * 0.12, abs(amp) * 2.2), abs(fu));
-          torso += sd * (sign(fu) * amp * band * edgeF * axis * limbKeep * (1.0 - sideMix));
+          latAmp = max(latAmp, abs(amp));
+          latSum += amp * band * edgeF * limbKeep * (1.0 - sideMix);
         }
       }
     }
+
+    // One centre-line ramp for the summed sideways pull.
+    torso += sd * (sign(u) * latSum
+             * smoothstep(0., max(latFloor, 2.2 * max(latAmp, abs(latSum))), abs(u)));
 
     // ---- Butt lift: up along the torso axis, 0 at the zone edges ----
     if (BL[i] > 0.) {
@@ -763,7 +768,20 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float dL = min(boneDist(p, hpL, knL), boneDist(p, knL, anL));
       float dR = min(boneDist(p, hpR, knR), boneDist(p, knR, anR));
       float w = 8.8 * s2.x * max(thRuL, thRuR) * 0.22;
-      limbs += legLv * nearFade(dR - dL, w) + legRv * nearFade(dL - dR, w);
+      vec2 legs = legLv * nearFade(dR - dL, w) + legRv * nearFade(dL - dR, w);
+      if (abs(s1.z) > 0. || abs(BT[i]) > 0.) {
+        float zb = 0.;
+        if (abs(s1.z) > 0.) {
+          if (sideMix > 0.01) zb = max(zb, smoothstep(0.56, 0.68, v) * (1.0 - smoothstep(0.92, 1.04, v)));
+          if (sideMix < 0.99) zb = max(zb, 1.0 - smoothstep(0.50, 1.0, abs(v - 1.0) / 0.34));
+        }
+        if (abs(BT[i]) > 0.) {
+          if (sideMix > 0.01) zb = max(zb, smoothstep(0.82, 0.94, v) * (1.0 - smoothstep(1.32, 1.48, v)));
+          if (sideMix < 0.99) zb = max(zb, 1.0 - smoothstep(0.50, 1.0, abs(v - 1.16) / 0.18));
+        }
+        legs *= 1.0 - min(1., 2.2 * (abs(s1.z) + abs(BT[i]))) * zb;
+      }
+      limbs += legs;
     }
 
     // ---- Longer legs (vertical stretch along torso axis, only when both ankles exist) ----
@@ -827,8 +845,7 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       vec2 dT = p - mix(shMid, hpMid, .5);
       float uT = abs(dot(dT, sd));
       float vUp = max(-dot(dT, ax), 0.), vDn = max(dot(dT, ax), 0.);
-      float box = (1. - smoothstep(bodyW * .65, bodyW * 1.35, uT))
-                * (1. - smoothstep(torH * .75, torH * 1.00, vUp))
+      float box = (1. - smoothstep(torH * .75, torH * 1.00, vUp))
                 * (1. - smoothstep(torH * 1.05, torH * 1.30, vDn));
       bodyMask = max(bodyMask, box);
     }
