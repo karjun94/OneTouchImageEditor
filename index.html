@@ -517,18 +517,22 @@ vec2 bonePoint(vec2 p, vec2 a, vec2 b) {
   float t = clamp(dot(p - a, ab) / len2, 0., 1.);
   return a + ab * t;
 }
-vec2 chainPoint(vec2 p, vec2 a, vec2 b, vec2 c) {
+vec2 chainPoint(vec2 p, vec2 a, vec2 b, vec2 c, float fadePx) {
   float dU = boneDist(p, a, b), dF = boneDist(p, b, c);
   if (dU > 1e5) return bonePoint(p, b, c);
   if (dF > 1e5) return bonePoint(p, a, b);
-  return dU <= dF ? bonePoint(p, a, b) : bonePoint(p, b, c);
+  // Blend the two bone points across the joint so the nearest point cannot jump.
+  return mix(bonePoint(p, b, c), bonePoint(p, a, b), smoothstep(-fadePx, fadePx, dF - dU));
 }
 // 1 on the side of this limb that faces away from the other limb, 0 on the facing side.
 float outerSide(vec2 p, vec2 a, vec2 b, vec2 c, vec2 oa, vec2 ob, vec2 oc, float fadePx) {
-  vec2 cs = chainPoint(p, a, b, c), co = chainPoint(p, oa, ob, oc);
+  vec2 cs = chainPoint(p, a, b, c, fadePx), co = chainPoint(p, oa, ob, oc, fadePx);
   vec2 away = cs - co; float sep = length(away);
-  if (cs.x < -1e4 || co.x < -1e4 || sep < 1.) return 0.;
-  return smoothstep(-fadePx, fadePx, dot(p - cs, away / sep));
+  if (cs.x < -1e4 || co.x < -1e4) return 0.;
+  // fadePx is wide enough to replace the old sep < 1 edge, and narrow enough
+  // that a standing pair at 70-85 degrees still keeps its outer-edge strength.
+  return smoothstep(0., fadePx, sep)
+       * smoothstep(-fadePx, fadePx, dot(p - cs, away / max(sep, 1e-4)));
 }
 float skelDist(int j, vec2 p, vec2 res) {
   int b = j * 6;
