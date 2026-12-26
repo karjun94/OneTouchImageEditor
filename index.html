@@ -529,9 +529,9 @@ float outerSide(vec2 p, vec2 a, vec2 b, vec2 c, vec2 oa, vec2 ob, vec2 oc, float
   vec2 cs = chainPoint(p, a, b, c, fadePx), co = chainPoint(p, oa, ob, oc, fadePx);
   vec2 away = cs - co; float sep = length(away);
   if (cs.x < -1e4 || co.x < -1e4) return 0.;
-  // fadePx is wide enough to replace the old sep < 1 edge, and narrow enough
-  // that a standing pair at 70-85 degrees still keeps its outer-edge strength.
-  return smoothstep(0., fadePx, sep)
+  // 1.5 fadePx sits between the 1x ramp, which still folded where the raised
+  // forearms nearly coincide, and the 2x ramp, which cleared that fold.
+  return smoothstep(0., 1.5 * fadePx, sep)
        * smoothstep(-fadePx, fadePx, dot(p - cs, away / max(sep, 1e-4)));
 }
 float skelDist(int j, vec2 p, vec2 res) {
