@@ -510,6 +510,26 @@ float boneDist(vec2 p, vec2 a, vec2 b) {
   float t = clamp(dot(p - a, ab) / (len * len), 0., 1.);
   return length(p - (a + ab * t));
 }
+vec2 bonePoint(vec2 p, vec2 a, vec2 b) {
+  if (a.x < -1e4 || b.x < -1e4) return vec2(-1e5);
+  vec2 ab = b - a; float len2 = dot(ab, ab);
+  if (len2 < 36.) return vec2(-1e5);
+  float t = clamp(dot(p - a, ab) / len2, 0., 1.);
+  return a + ab * t;
+}
+vec2 chainPoint(vec2 p, vec2 a, vec2 b, vec2 c) {
+  float dU = boneDist(p, a, b), dF = boneDist(p, b, c);
+  if (dU > 1e5) return bonePoint(p, b, c);
+  if (dF > 1e5) return bonePoint(p, a, b);
+  return dU <= dF ? bonePoint(p, a, b) : bonePoint(p, b, c);
+}
+// 1 on the side of this limb that faces away from the other limb, 0 on the facing side.
+float outerSide(vec2 p, vec2 a, vec2 b, vec2 c, vec2 oa, vec2 ob, vec2 oc, float fadePx) {
+  vec2 cs = chainPoint(p, a, b, c), co = chainPoint(p, oa, ob, oc);
+  vec2 away = cs - co; float sep = length(away);
+  if (cs.x < -1e4 || co.x < -1e4 || sep < 1.) return 0.;
+  return smoothstep(-fadePx, fadePx, dot(p - cs, away / sep));
+}
 float skelDist(int j, vec2 p, vec2 res) {
   int b = j * 6;
   vec2 shL = BP[b].xy * res, shR = BP[b].zw * res, elL = BP[b+1].xy * res, elR = BP[b+1].zw * res;
@@ -779,7 +799,15 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float w = 8.8 * armAmt * max(armRu, armRuR) * 0.22;
       float coincide = (shL.x > -1e4 && shR.x > -1e4 && elL.x > -1e4 && elR.x > -1e4 && wrL.x > -1e4 && wrR.x > -1e4)
         ? 1.0 - smoothstep(0.08, 0.32, max(length(shL - shR), max(length(elL - elR), length(wrL - wrR))) / bodyW) : 0.0;
-      limbs += mix(aL * nearFade(dR - dL, w) + aR * nearFade(dL - dR, w), aL, coincide);
+      // Keep the outer silhouette at full strength. The inner gap still fades to 0 on dL == dR,
+      // so the field stays continuous and the two facing edges cannot both move fully.
+      float wL = nearFade(dR - dL, w), wR = nearFade(dL - dR, w);
+      if (coincide < 1.0 && shL.x > -1e4 && shR.x > -1e4 && elL.x > -1e4 && elR.x > -1e4 && wrL.x > -1e4 && wrR.x > -1e4) {
+        float fadePx = 0.35 * max(max(armRu, armRf), max(armRuR, armRfR));
+        wL = mix(wL, 1.0, outerSide(p, shL, elL, wrL, shR, elR, wrR, fadePx));
+        wR = mix(wR, 1.0, outerSide(p, shR, elR, wrR, shL, elL, wrL, fadePx));
+      }
+      limbs += mix(aL * wL + aR * wR, aL, coincide);
     }
 
     // ---- Legs: outer edge of each segment, sized from that segment ----
@@ -798,7 +826,13 @@ vec2 reshapeBodies(vec2 uv, vec2 res) {
       float w = 8.8 * s2.x * max(thRuL, thRuR) * 0.22;
       float coincide = (hpL.x > -1e4 && hpR.x > -1e4 && knL.x > -1e4 && knR.x > -1e4 && anL.x > -1e4 && anR.x > -1e4)
         ? 1.0 - smoothstep(0.08, 0.32, max(length(hpL - hpR), max(length(knL - knR), length(anL - anR))) / bodyW) : 0.0;
-      vec2 legs = mix(legLv * nearFade(dR - dL, w) + legRv * nearFade(dL - dR, w), legLv, coincide);
+      float wL = nearFade(dR - dL, w), wR = nearFade(dL - dR, w);
+      if (coincide < 1.0 && hpL.x > -1e4 && hpR.x > -1e4 && knL.x > -1e4 && knR.x > -1e4 && anL.x > -1e4 && anR.x > -1e4) {
+        float fadePx = 0.35 * max(max(thRuL, cfRuL), max(thRuR, cfRuR));
+        wL = mix(wL, 1.0, outerSide(p, hpL, knL, anL, hpR, knR, anR, fadePx));
+        wR = mix(wR, 1.0, outerSide(p, hpR, knR, anR, hpL, knL, anL, fadePx));
+      }
+      vec2 legs = mix(legLv * wL + legRv * wR, legLv, coincide);
       if (abs(s1.z) > 0. || abs(BT[i]) > 0.) {
         float zb = 0.;
         if (abs(s1.z) > 0.) {
